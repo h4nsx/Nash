@@ -1,3 +1,4 @@
+using Api.Authorization;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -18,6 +19,7 @@ public class UsersController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [AdminPermission("users")]
     [HttpGet]
     public async Task<ActionResult<ApiResponse<List<UserDto>>>> GetAllUsers()
     {
@@ -26,6 +28,7 @@ public class UsersController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [AdminPermission("users")]
     [HttpPut("{id}")]
     public async Task<ActionResult<ApiResponse<object>>> UpdateUser(Guid id, [FromBody] UpdateUserDto request)
     {
@@ -45,9 +48,21 @@ public class UsersController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [AdminPermission("users")]
     [HttpDelete("{id}")]
     public async Task<ActionResult<ApiResponse<object>>> DeleteUser(Guid id)
     {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (currentUserId == id.ToString())
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                StatusCode = 400,
+                Code = "CANNOT_DELETE_SELF",
+                Message = "Không thể tự xóa tài khoản quản trị đang đăng nhập."
+            });
+        }
+
         var (success, errors) = await _userService.DeleteUserAsync(id);
 
         if (!success)

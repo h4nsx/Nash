@@ -78,6 +78,10 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// Ensure wwwroot/uploads exists and serve /uploads explicitly
+var uploadsPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "uploads");
+Directory.CreateDirectory(uploadsPath);
+
 var app = builder.Build();
 
 // Global Exception Handling Middleware
@@ -92,6 +96,11 @@ app.UseSwaggerUI(c =>
 });
 
 app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
 
 app.UseCors("DefaultCorsPolicy");
 
@@ -118,6 +127,8 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
+
+await Infrastructure.Identity.DatabaseSeeder.SeedProductionDataAsync(app.Services, app.Configuration);
 
 app.Run();
 

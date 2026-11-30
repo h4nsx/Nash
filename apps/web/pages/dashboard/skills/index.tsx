@@ -8,12 +8,10 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  HelpCircle,
   Timer,
   Check,
   X,
-  Sparkles,
-  ArrowRight
+  Sparkles
 } from 'lucide-react';
 
 interface Skill {
@@ -58,6 +56,8 @@ export default function SkillsTestingPage() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submittingTest, setSubmittingTest] = useState(false);
   const [testResult, setTestResult] = useState<{ score: number; passed: boolean } | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [confirmCancelTest, setConfirmCancelTest] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
   const fetchData = async () => {
@@ -130,6 +130,8 @@ export default function SkillsTestingPage() {
 
         setSelectedAnswers({});
         setTestResult(null);
+        setTestError(null);
+        setConfirmCancelTest(false);
       } else {
         setError(res.message || 'Không thể bắt đầu bài kiểm tra.');
       }
@@ -154,6 +156,7 @@ export default function SkillsTestingPage() {
 
     try {
       setSubmittingTest(true);
+      setTestError(null);
       const userAnswersJson = JSON.stringify(selectedAnswers);
 
       const res = await apiClient<{ score: number; passed: boolean }>(
@@ -168,11 +171,13 @@ export default function SkillsTestingPage() {
         setTestResult(res.data);
         fetchData();
       } else {
-        setError(res.message || 'Nộp bài thi thất bại.');
+        setTestError(res.message || 'Nộp bài thi thất bại.');
       }
     } catch (err: unknown) {
       if (err instanceof ApiException) {
-        setError(err.error.message || 'Đã xảy ra lỗi khi nộp bài thi.');
+        setTestError(err.error.message || 'Đã xảy ra lỗi khi nộp bài thi.');
+      } else {
+        setTestError('Không thể kết nối đến máy chủ để nộp bài.');
       }
     } finally {
       setSubmittingTest(false);
@@ -360,6 +365,36 @@ export default function SkillsTestingPage() {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {testError && (
+                <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{testError}</span>
+                </div>
+              )}
+              {confirmCancelTest && !testResult && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <span>Bạn đang làm bài thi. Thoát bây giờ sẽ hủy lượt làm bài hiện tại.</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelTest(false)}
+                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-2xs font-semibold text-foreground cursor-pointer"
+                    >
+                      Tiếp tục làm bài
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmCancelTest(false);
+                        setActiveAttempt(null);
+                      }}
+                      className="rounded-lg bg-rose-600 px-2.5 py-1 text-2xs font-semibold text-white cursor-pointer"
+                    >
+                      Thoát bài thi
+                    </button>
+                  </div>
+                </div>
+              )}
               {testResult ? (
                 <div className="flex flex-col items-center justify-center p-6 text-center space-y-4">
                   <div className={`h-16 w-16 rounded-full flex items-center justify-center ${
@@ -442,7 +477,7 @@ export default function SkillsTestingPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setActiveAttempt(null)}
+                    onClick={() => setConfirmCancelTest(true)}
                     className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-subtle cursor-pointer"
                   >
                     Hủy bỏ

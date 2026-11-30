@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Api.Authorization;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -158,6 +159,34 @@ public class ProjectsController : ControllerBase
 
         var projects = await _projectService.GetClientProjectsAsync(clientId);
         return Ok(ApiResponse<List<ProjectDto>>.Ok(projects));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    [HttpGet("admin")]
+    public async Task<ActionResult<ApiResponse<List<AdminProjectDto>>>> GetAllProjectsForAdmin([FromQuery] int? status, [FromQuery] string? search)
+    {
+        var items = await _projectService.GetAllProjectsForAdminAsync(status, search);
+        return Ok(ApiResponse<List<AdminProjectDto>>.Ok(items));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    [HttpPost("admin/{projectId}/close")]
+    public async Task<ActionResult<ApiResponse<object>>> AdminCloseProject(Guid projectId)
+    {
+        var (success, errors) = await _projectService.AdminCloseProjectAsync(projectId);
+        if (!success)
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                StatusCode = 400,
+                Code = "ADMIN_CLOSE_PROJECT_FAILED",
+                Message = errors.FirstOrDefault() ?? "Không thể đóng dự án."
+            });
+        }
+
+        return Ok(ApiResponse<object>.Ok(new { Message = "Đã đóng dự án thành công." }));
     }
 
     [HttpGet]

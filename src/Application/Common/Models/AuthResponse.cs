@@ -8,4 +8,6 @@ public class AuthResponse
     public string Role { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
+    public string? AdminRoleName { get; set; }
+    public List<string> AdminPermissions { get; set; } = new();
 }

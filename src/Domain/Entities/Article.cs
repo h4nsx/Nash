@@ -6,6 +6,7 @@ public class Article
     
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
+    public string Category { get; set; } = "News";
     
     public string ContentHtml { get; set; } = string.Empty;
     public string ContentJson { get; set; } = string.Empty;

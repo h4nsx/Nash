@@ -55,9 +55,9 @@ public class LocalFileStorageService : IStorageService
         var uploadsDir = Path.Combine(webRoot, "uploads");
         Directory.CreateDirectory(uploadsDir);
 
-        var safeName = Path.GetFileNameWithoutExtension(fileName)
-            .Replace(" ", "_")
-            .Replace("..", "_");
+        var rawName = Path.GetFileNameWithoutExtension(fileName);
+        var safeName = System.Text.RegularExpressions.Regex.Replace(rawName, @"[^a-zA-Z0-9_-]+", "_").Trim('_');
+        if (string.IsNullOrWhiteSpace(safeName)) safeName = "file";
         if (safeName.Length > 60) safeName = safeName[..60];
         var storedFileName = $"{Guid.NewGuid():N}_{safeName}{extension.ToLowerInvariant()}";
         var fullPath = Path.Combine(uploadsDir, storedFileName);

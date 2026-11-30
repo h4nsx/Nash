@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Api.Authorization;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -90,6 +91,15 @@ public class PaymentsController : ControllerBase
 
         var items = await _paymentService.GetUserTransactionsAsync(userId, role);
         return Ok(ApiResponse<List<PaymentTransactionDto>>.Ok(items));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    [HttpGet("admin/transactions")]
+    public async Task<ActionResult<ApiResponse<List<AdminPaymentTransactionDto>>>> GetAllTransactionsForAdmin()
+    {
+        var items = await _paymentService.GetAllTransactionsForAdminAsync();
+        return Ok(ApiResponse<List<AdminPaymentTransactionDto>>.Ok(items));
     }
 }
 

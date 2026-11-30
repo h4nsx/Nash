@@ -245,6 +245,12 @@ public class ClientWorkflowControllerTests
 
         public Task<List<ProjectDto>> GetPublishedProjectsAsync()
             => Task.FromResult(new List<ProjectDto>());
+
+        public Task<List<AdminProjectDto>> GetAllProjectsForAdminAsync(int? status = null, string? search = null)
+            => Task.FromResult(new List<AdminProjectDto>());
+
+        public Task<(bool Success, string[] Errors)> AdminCloseProjectAsync(Guid projectId)
+            => Task.FromResult((true, Array.Empty<string>()));
     }
 
     private sealed class StubHandshakeService : IHandshakeService
@@ -320,6 +326,7 @@ public class ClientWorkflowControllerTests
         public Task<(bool Success, string[] Errors)> ProcessPayOsWebhookAsync(PayOsWebhookPayload payload) => Task.FromResult((true, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> ConfirmPaymentManuallyAsync(Guid milestoneId, string clientId) => Task.FromResult((true, Array.Empty<string>()));
         public Task<List<PaymentTransactionDto>> GetUserTransactionsAsync(string userId, string? role = null) => Task.FromResult(new List<PaymentTransactionDto>());
+        public Task<List<AdminPaymentTransactionDto>> GetAllTransactionsForAdminAsync() => Task.FromResult(new List<AdminPaymentTransactionDto>());
     }
 
     private sealed class StubStorageService : IStorageService

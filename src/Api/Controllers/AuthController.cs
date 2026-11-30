@@ -4,6 +4,7 @@ using Application.Common.Models;
 using Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -21,7 +22,7 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<ActionResult<ApiResponse<object>>> Register([FromBody] RegisterRequest request)
     {
-        if (!Enum.TryParse<Role>(request.Role, true, out var role))
+        if (!Enum.TryParse<Role>(request.Role, true, out var role) || role == Role.Admin)
         {
             return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "INVALID_ROLE", Message = "Vai trò không hợp lệ." });
         }
@@ -36,6 +37,7 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { Message = "Đăng ký người dùng thành công." }));
     }
 
+    [EnableRateLimiting("Strict")]
     [HttpPost("login")]
     public async Task<ActionResult<ApiResponse<AuthResponse>>> Login([FromBody] LoginRequest request)
     {

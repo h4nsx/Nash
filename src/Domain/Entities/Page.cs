@@ -6,6 +6,7 @@ public class Page
     
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
+    public string PageType { get; set; } = "Docs";
     
     public string ContentHtml { get; set; } = string.Empty;
     public string ContentJson { get; set; } = string.Empty;

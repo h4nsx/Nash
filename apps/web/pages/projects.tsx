@@ -432,36 +432,44 @@ export default function PublicProjectsPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-4 border-t border-border">
-              <button
-                type="button"
-                onClick={() => setSelectedProject(null)}
-                className="rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-border">
+              <Link
+                href={`/projects/${selectedProject.id}`}
+                className="text-xs font-semibold text-primary hover:underline"
               >
-                Đóng
-              </button>
-              {user?.role === 'Freelancer' ? (
-                <Link
-                  href="/dashboard/profile"
-                  className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
+                Mở trang chi tiết ↗
+              </Link>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProject(null)}
+                  className="rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
                 >
-                  Kiểm tra kỹ năng để nhận ghép nối
-                </Link>
-              ) : user?.role === 'Client' ? (
-                <Link
-                  href="/dashboard/client/projects"
-                  className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
-                >
-                  Quản lý dự án của tôi
-                </Link>
-              ) : (
-                <Link
-                  href="/register?role=freelancer"
-                  className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
-                >
-                  Đăng ký để nhận ghép nối Top 3
-                </Link>
-              )}
+                  Đóng
+                </button>
+                {user?.role === 'Freelancer' ? (
+                  <Link
+                    href="/dashboard/skills"
+                    className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
+                  >
+                    Kiểm tra kỹ năng để nhận ghép nối
+                  </Link>
+                ) : user?.role === 'Client' ? (
+                  <Link
+                    href="/dashboard/client/projects"
+                    className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
+                  >
+                    Quản lý dự án của tôi
+                  </Link>
+                ) : (
+                  <Link
+                    href="/register?role=freelancer"
+                    className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
+                  >
+                    Đăng ký để nhận ghép nối Top 3
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
         </div>

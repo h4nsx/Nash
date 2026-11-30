@@ -209,5 +209,35 @@ public class PaymentService : IPaymentService
             };
         }).ToList();
     }
+
+    public async Task<List<AdminPaymentTransactionDto>> GetAllTransactionsForAdminAsync()
+    {
+        var transactions = await _context.PaymentTransactions
+            .Include(t => t.Contract)
+                .ThenInclude(c => c.Project)
+            .Include(t => t.Milestone)
+            .Include(t => t.Payer)
+            .Include(t => t.Payee)
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync();
+
+        return transactions.Select(t => new AdminPaymentTransactionDto
+        {
+            Id = t.Id,
+            ContractId = t.ContractId,
+            MilestoneId = t.MilestoneId,
+            ProjectTitle = t.Contract?.Project?.Title ?? string.Empty,
+            MilestoneTitle = t.Milestone?.Title ?? string.Empty,
+            PayerName = t.Payer != null ? $"{t.Payer.LastName} {t.Payer.FirstName}".Trim() : string.Empty,
+            PayeeName = t.Payee != null ? $"{t.Payee.LastName} {t.Payee.FirstName}".Trim() : string.Empty,
+            Amount = t.Amount,
+            Currency = t.Currency,
+            PaymentMethod = t.PaymentMethod,
+            Status = t.Status,
+            TransactionCode = t.TransactionCode,
+            CreatedAt = t.CreatedAt,
+            CompletedAt = t.CompletedAt
+        }).ToList();
+    }
 }
 

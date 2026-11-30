@@ -143,3 +143,26 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* Clean attachment pill styling inside RichTextEditor & prose content */
+.prose a[href*="/uploads/"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  margin: 0.25rem 0;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  text-decoration: none !important;
+  transition: all 0.15s ease;
+}
+
+.prose a[href*="/uploads/"]:hover {
+  border-color: #cbd5e1;
+  background-color: #f1f5f9;
+  color: #2563eb;
+}

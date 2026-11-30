@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import {
   Search,
   Briefcase,
-  Calendar,
-  Clock,
   Bookmark,
   BookmarkCheck,
   CheckCircle2,
   X,
   RefreshCw,
-  Sparkles
+  Award
 } from 'lucide-react';
 
 interface ProjectSkillRequirement {
@@ -27,8 +27,11 @@ interface Project {
   id: string;
   title: string;
   description: string;
+  pricingType?: number;
   budgetMin?: number;
   budgetMax?: number;
+  hourlyRateMin?: number;
+  hourlyRateMax?: number;
   startDate?: string;
   endDate?: string;
   fileAttachments?: string[];
@@ -45,6 +48,7 @@ interface VerifiedSkill {
 }
 
 export default function ProjectsExplorePage() {
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [verifiedSkills, setVerifiedSkills] = useState<VerifiedSkill[]>([]);
   const [savedProjectIds, setSavedProjectIds] = useState<string[]>([]);
@@ -56,6 +60,12 @@ export default function ProjectsExplorePage() {
 
   // Project details modal
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+
+  useEffect(() => {
+    if (router.isReady && typeof router.query.q === 'string') {
+      setSearchQuery(router.query.q);
+    }
+  }, [router.isReady, router.query.q]);
 
   useEffect(() => {
     try {
@@ -123,6 +133,15 @@ export default function ProjectsExplorePage() {
       style: 'currency',
       currency: 'VND',
     }).format(val);
+  };
+
+  const renderBudget = (proj: Project) => {
+    if (proj.pricingType === 1) {
+      const min = proj.hourlyRateMin != null ? `${new Intl.NumberFormat('vi-VN').format(proj.hourlyRateMin)} ₫/giờ` : 'Thỏa thuận';
+      const max = proj.hourlyRateMax != null ? `${new Intl.NumberFormat('vi-VN').format(proj.hourlyRateMax)} ₫/giờ` : 'Thỏa thuận';
+      return `${min} – ${max}`;
+    }
+    return `${formatCurrency(proj.budgetMin)} – ${formatCurrency(proj.budgetMax)}`;
   };
 
   const formatDate = (dateStr?: string) => {
@@ -211,7 +230,7 @@ export default function ProjectsExplorePage() {
         {/* Filter & Search Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-surface border border-border">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border">
             <button
               onClick={() => setActiveTab('all')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
@@ -244,7 +263,7 @@ export default function ProjectsExplorePage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             {availableSkills.length > 0 && (
               <select
                 value={selectedSkillFilter}
@@ -368,7 +387,7 @@ export default function ProjectsExplorePage() {
                     <div>
                       <span className="text-2xs text-text-muted block">Ngân sách dự kiến</span>
                       <span className="font-bold text-foreground font-mono">
-                        {formatCurrency(project.budgetMin)} – {formatCurrency(project.budgetMax)}
+                        {renderBudget(project)}
                       </span>
                     </div>
 
@@ -393,7 +412,7 @@ export default function ProjectsExplorePage() {
       {/* Project Details Modal */}
       {selectedProject && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-xl border border-border bg-surface p-6 shadow-xl animate-in fade-in zoom-in-95">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 sm:p-6 shadow-xl animate-in fade-in zoom-in-95">
             <div className="flex items-start justify-between pb-3 border-b border-border">
               <div>
                 <span className="text-2xs font-bold uppercase tracking-wider text-primary">
@@ -416,7 +435,7 @@ export default function ProjectsExplorePage() {
                 <div>
                   <span className="text-text-muted block text-2xs">Ngân sách dự toán</span>
                   <span className="font-bold text-foreground font-mono">
-                    {formatCurrency(selectedProject.budgetMin)} – {formatCurrency(selectedProject.budgetMax)}
+                    {renderBudget(selectedProject)}
                   </span>
                 </div>
                 <div>
@@ -476,10 +495,24 @@ export default function ProjectsExplorePage() {
               </div>
             </div>
 
-            <div className="mt-6 pt-3 border-t border-border flex justify-end">
+            <div className="mt-6 pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2">
+              {!isFreelancerEligible(selectedProject) ? (
+                <Link
+                  href="/dashboard/skills"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary hover:bg-primary-hover px-4 py-2 text-xs font-semibold text-white transition-colors"
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  Thi xác thực kỹ năng để đủ điều kiện
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Bạn đã đủ điều kiện Smart Match cho dự án này
+                </span>
+              )}
               <button
                 onClick={() => setSelectedProject(null)}
-                className="rounded-lg bg-foreground hover:bg-navy-800 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+                className="ml-auto rounded-lg bg-foreground hover:bg-navy-800 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 Đóng cửa sổ
               </button>

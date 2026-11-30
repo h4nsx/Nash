@@ -10,6 +10,8 @@ public class User : Entity
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public Role Role { get; set; }
+    public Guid? AdminRoleId { get; set; }
+    public AdminRole? AdminRole { get; set; }
     
     // Navigation properties
     public ICollection<SkillTestAttempt> Attempts { get; set; } = new List<SkillTestAttempt>();

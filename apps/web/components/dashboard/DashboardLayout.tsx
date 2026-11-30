@@ -13,6 +13,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isInitialized) return;
     if (!user) {
+      document.cookie = 'X-Access-Token=; path=/; max-age=0;';
       router.push('/login');
       return;
     }
@@ -27,6 +28,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       user.role === 'Client'
     ) {
       router.replace('/dashboard/client/profile');
+      return;
+    }
+    if (path.startsWith('/dashboard/earnings') && user.role === 'Client') {
+      router.replace('/dashboard/client/payments');
     }
   }, [user, isInitialized, router]);
 
@@ -48,20 +53,22 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      {/* Desktop Sidebar */}
-      <Sidebar />
+      {/* Desktop Sidebar (lg and above; mobile/tablet use drawer) */}
+      <div className="hidden lg:flex lg:shrink-0">
+        <Sidebar />
+      </div>
 
-      {/* Mobile Drawer Backdrop */}
+      {/* Mobile & Tablet Drawer Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-navy-950/60 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-40 bg-navy-950/60 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
-      {/* Mobile Sidebar Slider */}
+      {/* Mobile & Tablet Sidebar Slider */}
       <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 transform bg-surface transition-transform duration-200 ease-in-out md:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 transform bg-surface transition-transform duration-200 ease-in-out lg:hidden ${
           mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
@@ -71,7 +78,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         <Topbar onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)} />
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7">
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 sm:py-7">
           {children}
         </main>
       </div>

@@ -309,111 +309,152 @@ export default function FreelancersExplorePage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredFreelancers.map((fl) => (
-                <div
-                  key={fl.id}
-                  className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 shadow-2xs hover:border-primary hover:shadow-xs transition-all"
-                >
-                  <div className="space-y-4">
-                    {/* User Top Card */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="h-11 w-11 rounded-full bg-navy-900 text-white font-bold text-sm flex items-center justify-center shadow-2xs shrink-0">
-                          {fl.lastName?.[0] || 'N'}
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
-                            {fl.lastName} {fl.firstName}
-                          </h3>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-2xs text-text-muted">
-                              {fl.yearsOfExperience ? `${fl.yearsOfExperience} năm kinh nghiệm` : 'Lập trình viên'}
-                            </span>
-                            <span>•</span>
-                            <span className="text-2xs text-emerald-600 font-medium">Sẵn sàng nhận việc</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredFreelancers.map((fl) => {
+                const fullName = `${fl.lastName} ${fl.firstName}`.trim();
+                const initial = (fl.lastName?.[0] || fl.firstName?.[0] || 'N').toUpperCase();
+
+                return (
+                  <div
+                    key={fl.id}
+                    className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 shadow-2xs hover:border-primary/60 hover:shadow-md transition-all"
+                  >
+                    <div className="space-y-4">
+                      {/* Card Header: Avatar + Name/Headline + Availability Pill */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="relative shrink-0">
+                            <div className="h-11 w-11 rounded-xl bg-navy-900 text-white font-bold text-sm flex items-center justify-center shadow-2xs">
+                              {initial}
+                            </div>
+                            {fl.isAvailable && (
+                              <span
+                                className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface bg-emerald-500"
+                                title="Sẵn sàng nhận việc"
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors truncate">
+                              {fullName}
+                            </h3>
+                            <p className="text-xs text-text-muted truncate mt-0.5">
+                              {fl.headline || 'Lập trình viên'}
+                            </p>
                           </div>
                         </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border shrink-0 whitespace-nowrap ${
+                            fl.isAvailable
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-surface-subtle text-text-muted border-border'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              fl.isAvailable ? 'bg-emerald-500' : 'bg-zinc-400'
+                            }`}
+                          />
+                          {fl.isAvailable ? 'Sẵn sàng' : 'Đang bận'}
+                        </span>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <span className="block font-mono text-xs font-bold text-foreground">
+                      {/* Key Metrics Row: Rate & Experience */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle/70 border border-border/60 px-3.5 py-2 text-xs">
+                        <span className="text-text-secondary font-medium">
+                          {fl.yearsOfExperience
+                            ? `${fl.yearsOfExperience} năm kinh nghiệm`
+                            : 'Kinh nghiệm: Mới'}
+                        </span>
+                        <span className="font-mono font-bold text-foreground leading-normal">
                           {formatCurrency(fl.hourlyRate)}
                         </span>
                       </div>
-                    </div>
 
-                    {/* Bio Snippet */}
-                    <p className="text-xs text-text-secondary line-clamp-3 leading-relaxed">
-                      {fl.bio || 'Chưa cập nhật phần tự giới thiệu. Kỹ năng đã được kiểm định qua hệ thống bài test của NASH.'}
-                    </p>
+                      {/* Bio Snippet */}
+                      <p className="text-xs text-text-secondary line-clamp-2 leading-relaxed min-h-[2.5rem]">
+                        {fl.bio || 'Chưa cập nhật phần tự giới thiệu. Kỹ năng được kiểm định qua hệ thống bài test chuẩn hóa của NASH.'}
+                      </p>
 
-                    {/* Verified Skills Tags */}
-                    <div>
-                      <span className="text-2xs font-semibold uppercase tracking-wider text-text-muted block mb-1.5">
-                        Kỹ năng đã kiểm định ({fl.verifiedSkills.length})
-                      </span>
-                      {fl.verifiedSkills.length === 0 ? (
-                        <span className="text-2xs text-text-muted italic">Đang cập nhật bài thi</span>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {fl.verifiedSkills.slice(0, 3).map((skillName, idx) => (
-                            <span
-                              key={idx}
-                              className="inline-flex items-center gap-1 rounded-md bg-brand-50 border border-brand-200 px-2 py-0.5 text-2xs font-semibold text-primary"
-                            >
-                              <CheckCircle2 className="h-3 w-3 text-primary" />
-                              {skillName}
-                            </span>
-                          ))}
-                          {fl.verifiedSkills.length > 3 && (
-                            <span className="rounded-md bg-surface-subtle px-1.5 py-0.5 text-2xs font-semibold text-text-muted">
-                              +{fl.verifiedSkills.length - 3}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Card Footer Actions */}
-                  <div className="mt-5 pt-4 border-t border-border flex items-center justify-between gap-2">
-                    <div className="text-2xs text-text-muted flex items-center gap-2">
-                      <span><strong>{fl.completedProjectsCount}</strong> HĐ</span>
-                      {fl.reviewsCount != null && fl.reviewsCount > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-amber-600 font-semibold">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          {(fl.averageRating || 0).toFixed(1)}
+                      {/* Verified Skills Tags */}
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted block">
+                          Kỹ năng đã kiểm định ({fl.verifiedSkills.length})
                         </span>
-                      )}
+                        {fl.verifiedSkills.length === 0 ? (
+                          <div className="inline-flex items-center rounded-lg border border-dashed border-border bg-surface-subtle/50 px-2.5 py-1 text-[11px] text-text-muted">
+                            Chưa có chứng chỉ bài thi
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {fl.verifiedSkills.slice(0, 3).map((skillName, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center gap-1 rounded-lg bg-brand-50 border border-brand-200 px-2.5 py-0.5 text-[11px] font-semibold text-primary"
+                              >
+                                <CheckCircle2 className="h-3 w-3 text-primary shrink-0" />
+                                {skillName}
+                              </span>
+                            ))}
+                            {fl.verifiedSkills.length > 3 && (
+                              <span className="rounded-lg bg-surface-subtle border border-border px-2 py-0.5 text-[11px] font-semibold text-text-muted">
+                                +{fl.verifiedSkills.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      {user?.role === 'Client' && (
+                    {/* Card Footer Actions */}
+                    <div className="mt-5 pt-3.5 border-t border-border/80 flex items-center justify-between gap-2">
+                      <div className="text-xs text-text-muted flex items-center gap-2.5">
+                        <span>
+                          <strong className="text-foreground">{fl.completedProjectsCount}</strong> hợp đồng
+                        </span>
+                        {fl.reviewsCount != null && fl.reviewsCount > 0 && (
+                          <span className="inline-flex items-center gap-1 text-amber-600 font-semibold">
+                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                            {(fl.averageRating || 0).toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {user?.role === 'Client' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInviteTarget({
+                                id: fl.id,
+                                name: fullName,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer"
+                          >
+                            <Send className="h-3 w-3" /> Mời
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() =>
-                            setInviteTarget({
-                              id: fl.id,
-                              name: `${fl.lastName} ${fl.firstName}`.trim(),
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-2xs font-semibold text-white hover:bg-primary-hover cursor-pointer"
+                          onClick={() => setInspectFreelancerId(fl.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary hover:text-primary transition-colors cursor-pointer"
                         >
-                          <Send className="h-3 w-3" /> Mời
+                          Xem nhanh
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setInspectFreelancerId(fl.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
-                      >
-                        Xem hồ sơ <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
+                        <Link
+                          href={`/freelancers/${fl.id}`}
+                          className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline"
+                          title="Mở trang hồ sơ công khai"
+                        >
+                          Chi tiết <ChevronRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

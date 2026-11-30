@@ -11,6 +11,7 @@ public class SystemSettingsService : ISystemSettingsService
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
     private const string CacheKey = "SystemSettings";
+    private const string MaskedPassword = "********";
 
     public SystemSettingsService(AppDbContext context, IMemoryCache cache)
     {
@@ -18,15 +19,38 @@ public class SystemSettingsService : ISystemSettingsService
         _cache = cache;
     }
 
-    public async Task<Dictionary<string, string>> GetSettingsAsync()
+    public async Task<Dictionary<string, string>> GetRawSettingsAsync()
     {
         if (!_cache.TryGetValue(CacheKey, out Dictionary<string, string>? cachedSettings) || cachedSettings == null)
         {
-            var settings = await _context.SystemSettings.ToListAsync();
+            var settings = await _context.SystemSettings.AsNoTracking().ToListAsync();
             cachedSettings = settings.ToDictionary(s => s.Key, s => s.Value);
             _cache.Set(CacheKey, cachedSettings, TimeSpan.FromMinutes(30));
         }
         return cachedSettings;
+    }
+
+    public async Task<Dictionary<string, string>> GetPublicSettingsAsync()
+    {
+        var raw = await GetRawSettingsAsync();
+        return raw
+            .Where(kv => kv.Key.StartsWith("Seo:", StringComparison.OrdinalIgnoreCase)
+                      || kv.Key.StartsWith("Footer:", StringComparison.OrdinalIgnoreCase)
+                      || kv.Key.StartsWith("Branding:", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+    }
+
+    public Task<Dictionary<string, string>> GetSettingsAsync() => GetPublicSettingsAsync();
+
+    public async Task<Dictionary<string, string>> GetAdminSettingsAsync()
+    {
+        var raw = await GetRawSettingsAsync();
+        var copy = new Dictionary<string, string>(raw);
+        if (copy.TryGetValue("Smtp:Password", out var pwd) && !string.IsNullOrEmpty(pwd))
+        {
+            copy["Smtp:Password"] = MaskedPassword;
+        }
+        return copy;
     }
 
     public async Task<(bool Success, string[] Errors)> UpdateSettingAsync(string key, string value)
@@ -34,26 +58,48 @@ public class SystemSettingsService : ISystemSettingsService
         if (string.IsNullOrWhiteSpace(key))
             return (false, new[] { "Khóa cài đặt không được để trống." });
 
+        if (key == "Smtp:Password" && value == MaskedPassword)
+            return (true, Array.Empty<string>());
+
+        await UpsertSettingAsync(key, value);
+        await _context.SaveChangesAsync();
+        _cache.Remove(CacheKey);
+        return (true, Array.Empty<string>());
+    }
+
+    public async Task<(bool Success, string[] Errors)> UpdateSettingsBatchAsync(Dictionary<string, string> settings)
+    {
+        if (settings == null || settings.Count == 0)
+            return (false, new[] { "Không có dữ liệu cài đặt." });
+
+        foreach (var kv in settings)
+        {
+            if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+            if (kv.Key == "Smtp:Password" && kv.Value == MaskedPassword) continue;
+            await UpsertSettingAsync(kv.Key, kv.Value ?? string.Empty);
+        }
+
+        await _context.SaveChangesAsync();
+        _cache.Remove(CacheKey);
+        return (true, Array.Empty<string>());
+    }
+
+    private async Task UpsertSettingAsync(string key, string value)
+    {
         var setting = await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == key);
         if (setting == null)
         {
-            setting = new SystemSetting
+            _context.SystemSettings.Add(new SystemSetting
             {
                 Key = key,
                 Value = value,
                 UpdatedAt = DateTime.UtcNow
-            };
-            _context.SystemSettings.Add(setting);
+            });
         }
         else
         {
             setting.Value = value;
             setting.UpdatedAt = DateTime.UtcNow;
         }
-
-        await _context.SaveChangesAsync();
-        _cache.Remove(CacheKey); // Invalidate cache
-        
-        return (true, Array.Empty<string>());
     }
 }

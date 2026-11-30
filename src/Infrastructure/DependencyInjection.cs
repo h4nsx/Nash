@@ -49,6 +49,9 @@ public static class DependencyInjection
             {
                 options.User.RequireUniqueEmail = true;
                 options.Password.RequireNonAlphanumeric = false;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.AllowedForNewUsers = true;
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>();
@@ -64,13 +67,17 @@ public static class DependencyInjection
             services.AddScoped<IWorkService, WorkService>();
             services.AddScoped<IPaymentService, PaymentService>();
             services.AddScoped<ISystemSettingsService, SystemSettingsService>();
+            services.AddScoped<IEmailService, EmailService>();
             services.AddScoped<ICmsService, CmsService>();
+            services.AddScoped<ICrmService, CrmService>();
+            services.AddScoped<IGeoIpService, GeoIpService>();
             services.AddScoped<IStorageService, LocalFileStorageService>();
             
             services.AddSignalR();
             services.AddScoped<IRealTimeNotificationService, RealTimeNotificationService>();
             
             services.AddHostedService<InvitationExpirationService>();
+            services.AddHostedService<TrafficCleanupService>();
         }
 
         return services;
