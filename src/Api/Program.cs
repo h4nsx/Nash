@@ -84,6 +84,8 @@ Directory.CreateDirectory(uploadsPath);
 
 var app = builder.Build();
 
+app.UseCors("DefaultCorsPolicy");
+
 // Global Exception Handling Middleware
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
@@ -101,8 +103,6 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsPath),
     RequestPath = "/uploads"
 });
-
-app.UseCors("DefaultCorsPolicy");
 
 app.UseRateLimiter();
 

@@ -9,4 +9,6 @@ apps/web/.next
 *.user
 *.suo
 *.log
+src/Api/wwwroot/uploads/
+supabase_seed.sql
 

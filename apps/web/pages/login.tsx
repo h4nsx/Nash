@@ -51,8 +51,9 @@ export default function LoginPage() {
         // Save to global auth state
         login(res.data);
         
-        // Also set client cookie for Next.js middleware cross-origin compatibility
+        // Also set client cookie & localStorage token for cross-origin Netlify -> Fly.io compatibility
         if (res.data.token) {
+          localStorage.setItem('nash_token', res.data.token);
           document.cookie = `X-Access-Token=${res.data.token}; path=/; max-age=604800; SameSite=Lax; Secure`;
         }
         

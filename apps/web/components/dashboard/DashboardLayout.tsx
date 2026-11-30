@@ -69,7 +69,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Mobile & Tablet Sidebar Slider */}
       <div
         className={`fixed inset-y-0 left-0 z-50 w-64 transform bg-surface transition-transform duration-200 ease-in-out lg:hidden ${
-          mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+          mobileMenuOpen ? 'translate-x-0 shadow-2xl pointer-events-auto' : '-translate-x-full pointer-events-none'
         }`}
       >
         <Sidebar onCloseMobile={() => setMobileMenuOpen(false)} />

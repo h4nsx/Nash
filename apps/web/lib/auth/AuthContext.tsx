@@ -63,6 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setUser(null);
     localStorage.removeItem('nash_user');
+    localStorage.removeItem('nash_token');
+    document.cookie = 'X-Access-Token=; path=/; max-age=0;';
     router.push('/login');
   };
 

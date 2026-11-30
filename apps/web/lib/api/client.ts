@@ -26,6 +26,14 @@ export class ApiException extends Error {
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
+function getClientToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromStorage = localStorage.getItem('nash_token');
+  if (fromStorage) return fromStorage;
+  const match = document.cookie.match(/(?:^|;\s*)X-Access-Token=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -34,9 +42,11 @@ export async function apiClient<T>(
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
+  const token = getClientToken();
   const defaultHeaders: HeadersInit = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
   const response = await fetch(url, {
@@ -63,6 +73,8 @@ export async function apiClient<T>(
     // Auto logout & redirect on 401 Unauthorized in client-side navigation
     if (response.status === 401 && typeof window !== 'undefined') {
       localStorage.removeItem('nash_user');
+      localStorage.removeItem('nash_token');
+      localStorage.removeItem('nash_token');
       // Only redirect if not already on login or register pages
       const pathname = window.location.pathname;
       if (pathname !== '/login' && pathname !== '/register' && pathname !== '/forgot-password' && pathname !== '/reset-password') {
@@ -88,11 +100,13 @@ export async function apiUploadFile<T>(
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
+  const token = getClientToken();
   const response = await fetch(url, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: formData,
   });
@@ -114,6 +128,7 @@ export async function apiUploadFile<T>(
 
     if (response.status === 401 && typeof window !== 'undefined') {
       localStorage.removeItem('nash_user');
+      localStorage.removeItem('nash_token');
       const pathname = window.location.pathname;
       if (
         pathname !== '/login' &&
