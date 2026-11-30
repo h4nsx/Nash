@@ -1,8 +1,9 @@
 import { useState, useEffect, useId } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { apiClient } from '@/lib/api/client';
+import { apiGetCached } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import {
   Search,
   Layers,
@@ -31,6 +32,8 @@ export default function CategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
 
   const fetchCategories = async () => {
     try {
@@ -38,14 +41,20 @@ export default function CategoriesPage() {
       setError(null);
 
       // Attempt to fetch detailed categories overview
-      const res = await apiClient<SkillCategoryOverview[]>('/skills/categories-overview');
+      const res = await apiGetCached<SkillCategoryOverview[]>('/skills/categories-overview', 300_000, {
+        staleWhileRevalidate: true,
+        persistPublic: true,
+      });
       if (res.success && res.data && res.data.length > 0) {
         setCategories(res.data);
         return;
       }
 
       // Fallback to active skills list if categories-overview endpoint is restarting
-      const skillsRes = await apiClient<Array<{ id: string; name: string; description?: string }>>('/skills');
+      const skillsRes = await apiGetCached<Array<{ id: string; name: string; description?: string }>>('/skills', 300_000, {
+        staleWhileRevalidate: true,
+        persistPublic: true,
+      });
       if (skillsRes.success && skillsRes.data) {
         setCategories(
           skillsRes.data.map((s) => ({
@@ -63,7 +72,10 @@ export default function CategoriesPage() {
     } catch {
       // Direct secondary attempt with /skills
       try {
-        const skillsRes = await apiClient<Array<{ id: string; name: string; description?: string }>>('/skills');
+        const skillsRes = await apiGetCached<Array<{ id: string; name: string; description?: string }>>('/skills', 300_000, {
+          staleWhileRevalidate: true,
+          persistPublic: true,
+        });
         if (skillsRes.success && skillsRes.data) {
           setCategories(
             skillsRes.data.map((s) => ({
@@ -206,8 +218,9 @@ export default function CategoriesPage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredCategories.map((cat) => (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {paginateItems(filteredCategories, page, pageSize).map((cat) => (
                 <div
                   key={cat.id}
                   className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 shadow-2xs hover:border-primary hover:shadow-xs transition-all"
@@ -259,6 +272,13 @@ export default function CategoriesPage() {
                   </div>
                 </div>
               ))}
+              </div>
+              <Pagination
+                currentPage={page}
+                totalItems={filteredCategories.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+              />
             </div>
           )}
 

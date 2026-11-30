@@ -449,6 +449,69 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
                 CreatedAt = DateTime.UtcNow 
             }
         );
+        // Performance Indexes & pg_trgm
+        modelBuilder.HasPostgresExtension("pg_trgm");
+
+        modelBuilder.Entity<ApplicationUser>(entity =>
+        {
+            entity.HasIndex(e => e.Email)
+                  .HasMethod("gin")
+                  .HasOperators("gin_trgm_ops");
+        });
+
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.HasIndex(e => new { e.Status, e.CreatedAt })
+                  .IsDescending(false, true);
+            entity.HasIndex(e => new { e.ClientId, e.Status });
+            entity.HasIndex(e => e.Title)
+                  .HasMethod("gin")
+                  .HasOperators("gin_trgm_ops");
+        });
+
+        modelBuilder.Entity<Match>(entity =>
+        {
+            entity.HasIndex(e => new { e.ProjectId, e.Score })
+                  .IsDescending(false, true);
+            entity.HasIndex(e => new { e.FreelancerId, e.Score })
+                  .IsDescending(false, true);
+        });
+
+        modelBuilder.Entity<Invitation>(entity =>
+        {
+            entity.HasIndex(e => new { e.FreelancerId, e.Status, e.CreatedAt })
+                  .IsDescending(false, false, true);
+            entity.HasIndex(e => new { e.ProjectId, e.Status });
+        });
+
+        modelBuilder.Entity<Contract>(entity =>
+        {
+            entity.HasIndex(e => new { e.ProjectId, e.Status });
+            entity.HasIndex(e => new { e.FreelancerId, e.Status });
+        });
+
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.HasIndex(e => new { e.UserId, e.IsRead, e.CreatedAt })
+                  .IsDescending(false, false, true);
+        });
+
+        modelBuilder.Entity<PaymentTransaction>(entity =>
+        {
+            entity.HasIndex(e => new { e.ContractId, e.Status, e.CreatedAt })
+                  .IsDescending(false, false, true);
+        });
+
+        modelBuilder.Entity<Article>(entity =>
+        {
+            entity.HasIndex(e => new { e.IsPublished, e.PublishedAt })
+                  .IsDescending(false, true);
+        });
+
+        modelBuilder.Entity<Page>(entity =>
+        {
+            entity.HasIndex(e => new { e.IsPublished, e.Slug });
+        });
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

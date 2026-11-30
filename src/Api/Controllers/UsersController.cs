@@ -3,6 +3,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using System.Security.Claims;
 
 namespace Api.Controllers;
@@ -12,10 +13,12 @@ namespace Api.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly IOutputCacheStore? _outputCache;
 
-    public UsersController(IUserService userService)
+    public UsersController(IUserService userService, IOutputCacheStore? outputCache = null)
     {
         _userService = userService;
+        _outputCache = outputCache;
     }
 
     [Authorize(Roles = "Admin")]
@@ -111,10 +114,13 @@ public class UsersController : ControllerBase
             });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("catalog", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật hồ sơ thành công." }));
     }
 
     [HttpGet("freelancers")]
+    [OutputCache(PolicyName = "PublicCatalog")]
+    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<PublicFreelancerDto>>>> GetPublicFreelancers([FromQuery] string? skill, [FromQuery] string? search)
     {
         var freelancers = await _userService.GetPublicFreelancersAsync(skill, search);

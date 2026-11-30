@@ -140,7 +140,7 @@ export default function ProfileViewPage() {
         {/* Top Action Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold leading-tight text-emerald-700 border border-emerald-200 whitespace-nowrap">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span>Chế độ xem thực tế của Khách hàng</span>
             </span>
@@ -410,7 +410,7 @@ export default function ProfileViewPage() {
                   {profile.skills.map((skillName, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-2xs font-bold text-emerald-800 border border-emerald-200"
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold leading-tight text-emerald-800 border border-emerald-200 whitespace-nowrap"
                     >
                       <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                       {skillName}

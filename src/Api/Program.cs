@@ -1,16 +1,41 @@
+using System.IO.Compression;
+using System.Text;
 using Api.Middleware;
 using Infrastructure;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using System.Text;
 using Infrastructure.Hubs;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Controllers
 builder.Services.AddControllers();
+
+// Response Compression (Brotli + Gzip)
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+
+// Bounded Output Caching (32 MB ceiling for 256MB Fly.io VM)
+builder.Services.AddOutputCache(options =>
+{
+    options.SizeLimit = 32 * 1024 * 1024;
+    options.MaximumBodySize = 512 * 1024;
+    options.UseCaseSensitivePaths = false;
+
+    options.AddPolicy("PublicSkills", p => p.Expire(TimeSpan.FromMinutes(10)).Tag("skills"));
+    options.AddPolicy("PublicCms", p => p.Expire(TimeSpan.FromMinutes(5)).SetVaryByQuery("category", "pageType").Tag("cms"));
+    options.AddPolicy("PublicSettings", p => p.Expire(TimeSpan.FromMinutes(15)).Tag("settings"));
+    options.AddPolicy("PublicCatalog", p => p.Expire(TimeSpan.FromSeconds(60)).SetVaryByQuery("skill", "search").Tag("catalog"));
+});
 
 // Clean Architecture Infrastructure Layer
 builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -86,6 +111,8 @@ var app = builder.Build();
 
 app.UseCors("DefaultCorsPolicy");
 
+app.UseResponseCompression();
+
 // Global Exception Handling Middleware
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
@@ -101,13 +128,18 @@ app.UseStaticFiles();
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsPath),
-    RequestPath = "/uploads"
+    RequestPath = "/uploads",
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers.CacheControl = "public,max-age=604800,stale-while-revalidate=86400";
+    }
 });
 
 app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseOutputCache();
 
 // Health Check Endpoints
 app.MapHealthChecks("/health", new HealthCheckOptions

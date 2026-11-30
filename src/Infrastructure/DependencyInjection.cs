@@ -21,12 +21,24 @@ public static class DependencyInjection
 
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
-            services.AddDbContext<AppDbContext>(options =>
-                options.UseNpgsql(connectionString, b => b.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName)));
+            services.AddDbContextPool<AppDbContext>(options =>
+                options.UseNpgsql(connectionString, b =>
+                {
+                    b.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
+                    b.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                    b.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null);
+                    b.CommandTimeout(30);
+                }), poolSize: 64);
 
             services.AddScoped<IAppDbContext>(provider => provider.GetRequiredService<AppDbContext>());
             
-            services.AddMemoryCache();
+            services.AddMemoryCache(options =>
+            {
+                options.SizeLimit = 4096;
+                options.CompactionPercentage = 0.25;
+                options.ExpirationScanFrequency = TimeSpan.FromMinutes(2);
+            });
+            services.AddSingleton<ICacheService, MemoryCacheService>();
             
             services.AddRateLimiter(options =>
             {
@@ -77,6 +89,9 @@ public static class DependencyInjection
             services.AddScoped<IRealTimeNotificationService, RealTimeNotificationService>();
             
             services.AddHostedService<InvitationExpirationService>();
+            services.AddSingleton<TrafficLogBackgroundService>();
+            services.AddSingleton<ITrafficLogQueue>(sp => sp.GetRequiredService<TrafficLogBackgroundService>());
+            services.AddHostedService(sp => sp.GetRequiredService<TrafficLogBackgroundService>());
             services.AddHostedService<TrafficCleanupService>();
         }
 

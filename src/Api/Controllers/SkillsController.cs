@@ -8,6 +8,7 @@ using Domain.Enums;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Controllers;
@@ -18,14 +19,18 @@ public class SkillsController : ControllerBase
 {
     private readonly ISkillService _skillService;
     private readonly AppDbContext _context;
+    private readonly IOutputCacheStore _outputCache;
 
-    public SkillsController(ISkillService skillService, AppDbContext context)
+    public SkillsController(ISkillService skillService, AppDbContext context, IOutputCacheStore outputCache)
     {
         _skillService = skillService;
         _context = context;
+        _outputCache = outputCache;
     }
 
     [HttpGet]
+    [OutputCache(PolicyName = "PublicSkills")]
+    [ResponseCache(Duration = 600, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<SkillDto>>>> GetSkills()
     {
         var skills = await _skillService.GetActiveSkillsAsync();
@@ -33,6 +38,8 @@ public class SkillsController : ControllerBase
     }
 
     [HttpGet("categories-overview")]
+    [OutputCache(PolicyName = "PublicSkills")]
+    [ResponseCache(Duration = 600, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<SkillCategoryOverviewDto>>>> GetCategoriesOverview()
     {
         var overview = await _skillService.GetSkillCategoriesOverviewAsync();

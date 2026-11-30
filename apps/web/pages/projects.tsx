@@ -1,8 +1,9 @@
 import { useState, useEffect, useId } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { apiClient, ApiException } from '@/lib/api/client';
+import { apiGetCached, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import {
   Search,
   Briefcase,
@@ -53,6 +54,8 @@ export default function PublicProjectsPage() {
   const [selectedSkill, setSelectedSkill] = useState<string>('all');
   const [budgetRange, setBudgetRange] = useState<string>('all'); // 'all', 'under_20m', '20m_50m', 'over_50m'
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const fetchProjectsAndSkills = async () => {
     try {
@@ -60,8 +63,8 @@ export default function PublicProjectsPage() {
       setError(null);
 
       const [projectsRes, skillsRes] = await Promise.allSettled([
-        apiClient<Project[]>('/projects'),
-        apiClient<Skill[]>('/skills'),
+        apiGetCached<Project[]>('/projects', 60_000, { staleWhileRevalidate: true, persistPublic: true }),
+        apiGetCached<Skill[]>('/skills', 300_000, { staleWhileRevalidate: true, persistPublic: true }),
       ]);
 
       if (projectsRes.status === 'fulfilled' && projectsRes.value.success && projectsRes.value.data) {
@@ -291,8 +294,9 @@ export default function PublicProjectsPage() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4">
-              {filteredProjects.map((project) => (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4">
+                {paginateItems(filteredProjects, page, pageSize).map((project) => (
                 <div
                   key={project.id}
                   className="rounded-xl border border-border bg-surface p-6 shadow-2xs hover:border-brand-300 transition-all space-y-4"
@@ -366,6 +370,13 @@ export default function PublicProjectsPage() {
                   </div>
                 </div>
               ))}
+              </div>
+              <Pagination
+                currentPage={page}
+                totalItems={filteredProjects.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+              />
             </div>
           )}
         </div>

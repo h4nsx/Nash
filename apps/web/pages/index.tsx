@@ -1,9 +1,48 @@
+import Head from 'next/head';
 import Link from 'next/link';
 import { ArrowRight, Check, ArrowUpRight, ShieldCheck, Zap, Handshake } from 'lucide-react';
+
+const homeJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'NASH',
+      url: 'https://nash.norva.id.vn',
+      description: 'Nền tảng kết nối Freelancer đã kiểm định năng lực với Doanh nghiệp qua Smart Match minh bạch.',
+    },
+    {
+      '@type': 'WebSite',
+      name: 'NASH',
+      url: 'https://nash.norva.id.vn',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: 'https://nash.norva.id.vn/projects?q={search_term_string}',
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ],
+};
 
 export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col w-full bg-background selection:bg-brand-100 selection:text-primary">
+      <Head>
+        <title>NASH - Gặp đúng người giỏi, làm đúng việc cần</title>
+        <meta
+          name="description"
+          content="Nền tảng kết nối Freelancer đã kiểm định tay nghề với Doanh nghiệp qua Smart Match minh bạch và hợp đồng trực tiếp."
+        />
+        <meta property="og:title" content="NASH - Gặp đúng người giỏi, làm đúng việc cần" />
+        <meta
+          property="og:description"
+          content="Nền tảng kết nối Freelancer đã kiểm định tay nghề với Doanh nghiệp qua Smart Match minh bạch và hợp đồng trực tiếp."
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }}
+        />
+      </Head>
       
       {/* Hero Section */}
       <section className="border-b border-border bg-surface px-4 py-16 sm:px-6 sm:py-24 lg:px-8">

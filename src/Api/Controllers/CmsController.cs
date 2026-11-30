@@ -4,6 +4,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace Api.Controllers;
 
@@ -12,15 +13,19 @@ namespace Api.Controllers;
 public class CmsController : ControllerBase
 {
     private readonly ICmsService _cmsService;
+    private readonly IOutputCacheStore? _outputCache;
 
-    public CmsController(ICmsService cmsService)
+    public CmsController(ICmsService cmsService, IOutputCacheStore? outputCache = null)
     {
         _cmsService = cmsService;
+        _outputCache = outputCache;
     }
 
     // -- ARTICLES --
 
     [HttpGet("articles")]
+    [OutputCache(PolicyName = "PublicCms")]
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<ArticleSummaryDto>>>> GetPublicArticles([FromQuery] string? category)
     {
         var articles = await _cmsService.GetPublicArticlesAsync(category);
@@ -37,6 +42,8 @@ public class CmsController : ControllerBase
     }
 
     [HttpGet("articles/{slug}")]
+    [OutputCache(PolicyName = "PublicCms")]
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<ArticleDto>>> GetArticleBySlug(string slug)
     {
         var article = await _cmsService.GetArticleBySlugAsync(slug);
@@ -84,6 +91,8 @@ public class CmsController : ControllerBase
     // -- PAGES --
 
     [HttpGet("pages")]
+    [OutputCache(PolicyName = "PublicCms")]
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<PageDto>>>> GetPublicPages([FromQuery] string? pageType)
     {
         var pages = await _cmsService.GetPublicPagesAsync(pageType);
@@ -100,6 +109,8 @@ public class CmsController : ControllerBase
     }
 
     [HttpGet("pages/{slug}")]
+    [OutputCache(PolicyName = "PublicCms")]
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<PageDto>>> GetPageBySlug(string slug)
     {
         var page = await _cmsService.GetPageBySlugAsync(slug);
@@ -144,6 +155,8 @@ public class CmsController : ControllerBase
     // -- FAQS --
 
     [HttpGet("faqs")]
+    [OutputCache(PolicyName = "PublicCms")]
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<FaqItemDto>>>> GetPublicFaqs()
     {
         var faqs = await _cmsService.GetPublicFaqsAsync();
@@ -195,6 +208,7 @@ public class CmsController : ControllerBase
     // -- SITEMAP --
 
     [HttpGet("sitemap.xml")]
+    [OutputCache(PolicyName = "PublicCms")]
     public async Task<IActionResult> GetSitemap()
     {
         var baseUrl = $"{Request.Scheme}://{Request.Host}";

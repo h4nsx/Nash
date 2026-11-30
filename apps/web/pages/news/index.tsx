@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import type { GetStaticProps } from 'next';
 import Head from 'next/head';
+import Image from 'next/image';
 import Link from 'next/link';
-import { apiClient } from '@/lib/api/client';
+import { apiGetCached } from '@/lib/api/client';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 
 interface ArticleSummary {
   id: string;
@@ -12,13 +15,36 @@ interface ArticleSummary {
   publishedAt?: string;
 }
 
-export default function NewsListPage() {
-  const [articles, setArticles] = useState<ArticleSummary[]>([]);
+export const getStaticProps: GetStaticProps<{ initialArticles: ArticleSummary[] }> = async () => {
+  try {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+    const res = await fetch(`${apiBase}/cms/articles`);
+    if (res.ok) {
+      const json = (await res.json()) as { success?: boolean; data?: ArticleSummary[] };
+      if (json.success && json.data) {
+        return { props: { initialArticles: json.data }, revalidate: 300 };
+      }
+    }
+  } catch {
+    // Fallback to empty array if API is unreachable during build
+  }
+  return { props: { initialArticles: [] }, revalidate: 60 };
+};
+
+export default function NewsListPage({ initialArticles }: { initialArticles: ArticleSummary[] }) {
+  const [articles, setArticles] = useState<ArticleSummary[]>(initialArticles);
+  const [page, setPage] = useState(1);
+  const pageSize = 9;
 
   useEffect(() => {
-    apiClient<ArticleSummary[]>('/cms/articles').then((res) => {
-      if (res.success && res.data) setArticles(res.data);
-    }).catch(() => {});
+    apiGetCached<ArticleSummary[]>('/cms/articles', 300_000, {
+      staleWhileRevalidate: true,
+      persistPublic: true,
+    })
+      .then((res) => {
+        if (res.success && res.data) setArticles(res.data);
+      })
+      .catch(() => {});
   }, []);
 
   return (
@@ -31,10 +57,19 @@ export default function NewsListPage() {
         <p className="mt-2 text-sm text-text-secondary">Cập nhật mới nhất từ nền tảng NASH.</p>
       </div>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {articles.map((a) => (
+        {paginateItems(articles, page, pageSize).map((a) => (
           <Link key={a.id} href={`/news/${a.slug}`} className="group rounded-xl border border-border bg-surface overflow-hidden hover:border-primary transition-all">
             {a.thumbnailUrl && (
-              <img src={a.thumbnailUrl} alt={a.title} className="h-44 w-full object-cover" />
+              <div className="relative h-44 w-full">
+                <Image
+                  src={a.thumbnailUrl}
+                  alt={a.title}
+                  fill
+                  unoptimized
+                  className="object-cover"
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                />
+              </div>
             )}
             <div className="p-4 space-y-2">
               <span className="inline-block rounded bg-primary-soft px-2 py-0.5 text-2xs font-semibold text-primary">{a.category}</span>
@@ -47,7 +82,7 @@ export default function NewsListPage() {
         ))}
         {articles.length === 0 && <p className="text-sm text-text-muted">Chưa có bài viết nào được xuất bản.</p>}
       </div>
+      <Pagination currentPage={page} totalItems={articles.length} pageSize={pageSize} onPageChange={setPage} />
     </div>
   );
 }
-

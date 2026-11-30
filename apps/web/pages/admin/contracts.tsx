@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
-import { RichTextEditor } from '../../components/editor/RichTextEditor';
+import dynamic from 'next/dynamic';
+const RichTextEditor = dynamic(
+  () => import('../../components/editor/RichTextEditor').then((m) => m.RichTextEditor),
+  { ssr: false }
+);
 import { SelectField } from '../../components/ui/SelectField';
 import { Pagination } from '../../components/ui/Pagination';
 import { apiClient } from '@/lib/api/client';

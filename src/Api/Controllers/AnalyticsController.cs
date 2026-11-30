@@ -1,11 +1,13 @@
 using Api.Authorization;
 using Application.Common.Models;
 using Domain.Entities;
+using Infrastructure.BackgroundJobs;
 using Infrastructure.Persistence;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Api.Controllers;
 
@@ -15,42 +17,66 @@ public class AnalyticsController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly IGeoIpService _geoIpService;
+    private readonly IMemoryCache _cache;
+    private readonly ITrafficLogQueue _trafficQueue;
 
-    public AnalyticsController(AppDbContext context, IGeoIpService geoIpService)
+    public AnalyticsController(
+        AppDbContext context,
+        IGeoIpService geoIpService,
+        IMemoryCache cache,
+        ITrafficLogQueue trafficQueue)
     {
         _context = context;
         _geoIpService = geoIpService;
+        _cache = cache;
+        _trafficQueue = trafficQueue;
     }
 
     [HttpGet("overview")]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<ApiResponse<object>>> GetAdminOverview()
     {
-        var totalUsers = await _context.DomainUsers.CountAsync();
-        var freelancersCount = await _context.DomainUsers.CountAsync(u => u.Role == Domain.Enums.Role.Freelancer);
-        var clientsCount = await _context.DomainUsers.CountAsync(u => u.Role == Domain.Enums.Role.Client);
-        var totalProjects = await _context.Projects.CountAsync();
-        var activeContracts = await _context.Contracts.CountAsync(c => c.Status == Domain.Enums.ContractStatus.Active);
+        const string cacheKey = "analytics:admin-overview";
+        if (_cache.TryGetValue(cacheKey, out object? cached) && cached != null)
+        {
+            return Ok(ApiResponse<object>.Ok(cached));
+        }
+
+        var roleCounts = await _context.DomainUsers
+            .AsNoTracking()
+            .GroupBy(u => u.Role)
+            .Select(g => new { Role = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        var totalUsers = roleCounts.Sum(x => x.Count);
+        var freelancersCount = roleCounts.FirstOrDefault(x => x.Role == Domain.Enums.Role.Freelancer)?.Count ?? 0;
+        var clientsCount = roleCounts.FirstOrDefault(x => x.Role == Domain.Enums.Role.Client)?.Count ?? 0;
+
+        var totalProjects = await _context.Projects.AsNoTracking().CountAsync();
+        var activeContracts = await _context.Contracts.AsNoTracking().CountAsync(c => c.Status == Domain.Enums.ContractStatus.Active);
         var totalPaidVnd = await _context.PaymentTransactions
+            .AsNoTracking()
             .Where(p => p.Status == "Completed")
             .SumAsync(p => (decimal?)p.Amount) ?? 0m;
-        var newInquiries = await _context.ContactInquiries.CountAsync(i => i.Status == "New");
-        var totalTraffic = await _context.TrafficLogs.CountAsync();
+        var newInquiries = await _context.ContactInquiries.AsNoTracking().CountAsync(i => i.Status == "New");
+        var totalTraffic = await _context.TrafficLogs.AsNoTracking().CountAsync();
 
         var recentInquiries = await _context.ContactInquiries
+            .AsNoTracking()
             .OrderByDescending(i => i.CreatedAt)
             .Take(5)
             .Select(i => new { i.Id, i.SenderName, i.SenderEmail, i.Subject, i.TopicName, i.Status, i.CreatedAt })
             .ToListAsync();
 
         var topCountries = await _context.TrafficLogs
+            .AsNoTracking()
             .GroupBy(t => t.Country)
             .Select(g => new { Country = g.Key, Count = g.Count() })
             .OrderByDescending(x => x.Count)
             .Take(5)
             .ToListAsync();
 
-        return Ok(ApiResponse<object>.Ok(new
+        var overview = new
         {
             TotalUsers = totalUsers,
             FreelancersCount = freelancersCount,
@@ -62,11 +88,19 @@ public class AnalyticsController : ControllerBase
             TotalTraffic = totalTraffic,
             RecentInquiries = recentInquiries,
             TopCountries = topCountries
-        }));
+        };
+
+        _cache.Set(cacheKey, overview, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(45),
+            Size = 2
+        });
+
+        return Ok(ApiResponse<object>.Ok(overview));
     }
 
     [HttpPost("track")]
-    public async Task<ActionResult<ApiResponse<object>>> TrackVisit([FromBody] TrackVisitRequest request)
+    public ActionResult<ApiResponse<object>> TrackVisit([FromBody] TrackVisitRequest request)
     {
         var ip = HttpContext.Request.Headers["Fly-Client-IP"].FirstOrDefault()
               ?? HttpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
@@ -74,25 +108,11 @@ public class AnalyticsController : ControllerBase
               ?? HttpContext.Connection.RemoteIpAddress?.ToString()
               ?? "127.0.0.1";
 
-        var (country, countryCode, city) = await _geoIpService.LookupAsync(ip);
-
         var source = string.IsNullOrWhiteSpace(request.Source) ? "Direct" : request.Source.Trim();
-        var log = new TrafficLog
-        {
-            IpAddress = ip,
-            Country = country,
-            CountryCode = countryCode,
-            City = city,
-            Path = string.IsNullOrWhiteSpace(request.Path) ? "/" : request.Path.Trim(),
-            Method = "VISIT",
-            Source = source,
-            UserAgent = HttpContext.Request.Headers["User-Agent"].FirstOrDefault() ?? string.Empty,
-            StatusCode = 200,
-            CreatedAt = DateTime.UtcNow
-        };
+        var path = string.IsNullOrWhiteSpace(request.Path) ? "/" : request.Path.Trim();
+        var userAgent = HttpContext.Request.Headers["User-Agent"].FirstOrDefault() ?? string.Empty;
 
-        _context.TrafficLogs.Add(log);
-        await _context.SaveChangesAsync();
+        _trafficQueue.TryEnqueue(new TrafficLogEvent(ip, path, source, userAgent, DateTime.UtcNow));
 
         return Ok(ApiResponse<object>.Ok(new { Tracked = true }));
     }

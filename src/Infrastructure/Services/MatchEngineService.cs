@@ -48,12 +48,28 @@ public class MatchEngineService : IMatchEngineService
         if (project.Status != ProjectStatus.Published)
             return (false, new List<MatchDto>(), new[] { "Chỉ có thể tìm kiếm ứng viên cho dự án đã xuất bản." });
 
-        var freelancers = await _context.DomainUsers
+        var mandatorySkillIds = project.SkillRequirements
+            .Where(r => r.IsMandatory)
+            .Select(r => r.SkillId)
+            .ToList();
+
+        var freelancerQuery = _context.DomainUsers
+            .AsNoTracking()
             .Include(u => u.FreelancerProfile)
             .Include(u => u.VerifiedSkills)
                 .ThenInclude(vs => vs.Skill)
-            .Where(u => u.Role == Role.Freelancer && u.FreelancerProfile != null)
-            .ToListAsync();
+            .Where(u => u.Role == Role.Freelancer
+                     && u.FreelancerProfile != null
+                     && u.FreelancerProfile.IsAvailable);
+
+        foreach (var reqSkillId in mandatorySkillIds)
+        {
+            var sid = reqSkillId;
+            freelancerQuery = freelancerQuery.Where(u => u.VerifiedSkills.Any(
+                vs => vs.SkillId == sid && vs.Status == VerifiedSkillStatus.Verified));
+        }
+
+        var freelancers = await freelancerQuery.AsSplitQuery().ToListAsync();
 
         var candidates = new List<RankedMatchCandidate>();
         var matchVersion = "match-v1";

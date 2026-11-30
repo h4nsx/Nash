@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import {
   Wallet,
   CheckCircle2,
@@ -57,6 +58,8 @@ export default function FreelancerEarningsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Completed' | 'Pending'>('all');
   const [receiptTx, setReceiptTx] = useState<EarningsTransaction | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const fetchTransactions = async () => {
     try {
@@ -243,7 +246,7 @@ export default function FreelancerEarningsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((tx) => (
+                {paginateItems(filtered, page, pageSize).map((tx) => (
                   <tr key={tx.id} className="hover:bg-surface-subtle/50">
                     <td className="p-3.5 font-mono font-bold text-primary whitespace-nowrap">
                       {tx.transactionCode}
@@ -285,6 +288,9 @@ export default function FreelancerEarningsPage() {
                 ))}
               </tbody>
             </table>
+            <div className="px-4 pb-4">
+              <Pagination page={page} total={filtered.length} pageSize={pageSize} onPageChange={setPage} />
+            </div>
           </div>
         )}
       </div>

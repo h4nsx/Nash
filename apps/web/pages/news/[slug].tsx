@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
+import type { GetStaticPaths, GetStaticProps } from 'next';
 import Head from 'next/head';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { apiClient } from '@/lib/api/client';
+import { apiGetCached } from '@/lib/api/client';
 import { ArrowLeft } from 'lucide-react';
 
 interface ArticleDetail {
@@ -17,21 +19,67 @@ interface ArticleDetail {
   seoKeywords?: string;
 }
 
-export default function NewsDetailPage() {
+export const getStaticPaths: GetStaticPaths = async () => {
+  return { paths: [], fallback: 'blocking' };
+};
+
+export const getStaticProps: GetStaticProps<{ initialArticle: ArticleDetail | null }> = async ({ params }) => {
+  const slug = params?.slug;
+  if (typeof slug !== 'string') {
+    return { notFound: true };
+  }
+  try {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+    const res = await fetch(`${apiBase}/cms/articles/${encodeURIComponent(slug)}`);
+    if (res.ok) {
+      const json = (await res.json()) as { success?: boolean; data?: ArticleDetail };
+      if (json.success && json.data) {
+        return { props: { initialArticle: json.data }, revalidate: 300 };
+      }
+    }
+  } catch {
+    // Fallback to client fetch if API is unreachable during build
+  }
+  return { props: { initialArticle: null }, revalidate: 60 };
+};
+
+export default function NewsDetailPage({ initialArticle }: { initialArticle: ArticleDetail | null }) {
   const router = useRouter();
   const { slug } = router.query;
-  const [article, setArticle] = useState<ArticleDetail | null>(null);
+  const [article, setArticle] = useState<ArticleDetail | null>(initialArticle);
 
   useEffect(() => {
     if (typeof slug !== 'string') return;
-    apiClient<ArticleDetail>(`/cms/articles/${slug}`).then((res) => {
-      if (res.success && res.data) setArticle(res.data);
-    }).catch(() => {});
+    apiGetCached<ArticleDetail>(`/cms/articles/${slug}`, 300_000, {
+      staleWhileRevalidate: true,
+      persistPublic: true,
+    })
+      .then((res) => {
+        if (res.success && res.data) setArticle(res.data);
+      })
+      .catch(() => {});
   }, [slug]);
 
   if (!article) {
     return <div className="mx-auto max-w-3xl px-4 py-16 text-center text-sm text-text-muted">Đang tải bài viết...</div>;
   }
+
+  const articleJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: article.seoTitle || article.title,
+    description: article.seoDescription || article.title,
+    image: article.thumbnailUrl ? [article.thumbnailUrl] : undefined,
+    datePublished: article.publishedAt,
+    author: {
+      '@type': 'Person',
+      name: article.authorName || 'NASH',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'NASH',
+    },
+  };
 
   return (
     <article className="mx-auto max-w-3xl px-4 py-12 space-y-6">
@@ -39,6 +87,14 @@ export default function NewsDetailPage() {
         <title>{article.seoTitle || article.title} | NASH</title>
         {article.seoDescription && <meta name="description" content={article.seoDescription} />}
         {article.seoKeywords && <meta name="keywords" content={article.seoKeywords} />}
+        <meta property="og:type" content="article" />
+        <meta property="og:title" content={article.seoTitle || article.title} />
+        {article.seoDescription && <meta property="og:description" content={article.seoDescription} />}
+        {article.thumbnailUrl && <meta property="og:image" content={article.thumbnailUrl} />}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+        />
       </Head>
       <Link href="/news" className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-primary">
         <ArrowLeft className="h-3.5 w-3.5" /> Quay lại danh sách
@@ -48,9 +104,20 @@ export default function NewsDetailPage() {
         <h1 className="mt-2 text-3xl font-bold tracking-tight">{article.title}</h1>
         <p className="mt-2 text-xs text-text-muted">Tác giả: {article.authorName}</p>
       </div>
-      {article.thumbnailUrl && <img src={article.thumbnailUrl} alt={article.title} className="w-full rounded-xl max-h-96 object-cover" />}
+      {article.thumbnailUrl && (
+        <div className="relative w-full h-72 sm:h-96 rounded-xl overflow-hidden">
+          <Image
+            src={article.thumbnailUrl}
+            alt={article.title}
+            fill
+            unoptimized
+            className="object-cover"
+            sizes="(max-width: 768px) 100vw, 768px"
+            priority
+          />
+        </div>
+      )}
       <div className="prose prose-sm max-w-none text-foreground" dangerouslySetInnerHTML={{ __html: article.contentHtml }} />
     </article>
   );
 }
-

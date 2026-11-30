@@ -1,8 +1,9 @@
 import { useState, useEffect, useId } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { apiClient } from '@/lib/api/client';
+import { apiGetCached } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { FreelancerProfileModal } from '@/components/modals/FreelancerProfileModal';
 import { OfferComposerModal } from '@/components/modals/OfferComposerModal';
 import {
@@ -52,6 +53,8 @@ export default function FreelancersExplorePage() {
   const [inspectFreelancerId, setInspectFreelancerId] = useState<string | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const [inviteBanner, setInviteBanner] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
 
   const fetchFreelancersAndSkills = async () => {
     try {
@@ -59,8 +62,8 @@ export default function FreelancersExplorePage() {
       setError(null);
 
       const [freelancersRes, skillsRes] = await Promise.allSettled([
-        apiClient<PublicFreelancer[]>('/users/freelancers'),
-        apiClient<Skill[]>('/skills'),
+        apiGetCached<PublicFreelancer[]>('/users/freelancers', 60_000, { staleWhileRevalidate: true, persistPublic: true }),
+        apiGetCached<Skill[]>('/skills', 300_000, { staleWhileRevalidate: true, persistPublic: true }),
       ]);
 
       if (freelancersRes.status === 'fulfilled' && freelancersRes.value.success && freelancersRes.value.data) {
@@ -309,8 +312,9 @@ export default function FreelancersExplorePage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredFreelancers.map((fl) => {
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {paginateItems(filteredFreelancers, page, pageSize).map((fl) => {
                 const fullName = `${fl.lastName} ${fl.firstName}`.trim();
                 const initial = (fl.lastName?.[0] || fl.firstName?.[0] || 'N').toUpperCase();
 
@@ -345,7 +349,7 @@ export default function FreelancersExplorePage() {
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border shrink-0 whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-tight border shrink-0 whitespace-nowrap ${
                             fl.isAvailable
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-surface-subtle text-text-muted border-border'
@@ -455,6 +459,13 @@ export default function FreelancersExplorePage() {
                   </div>
                 );
               })}
+              </div>
+              <Pagination
+                currentPage={page}
+                totalItems={filteredFreelancers.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+              />
             </div>
           )}
 

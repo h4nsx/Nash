@@ -204,7 +204,7 @@ export default function SkillsTestingPage() {
         {/* Banner Header */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary to-primary-hover p-6 text-white shadow-sm">
           <div className="relative z-10 max-w-2xl space-y-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-2xs font-semibold backdrop-blur-sm">
+            <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold leading-tight backdrop-blur-sm">
               <Sparkles className="h-3.5 w-3.5" />
               NASH Skill Verification Engine
             </div>
@@ -236,7 +236,7 @@ export default function SkillsTestingPage() {
                 <p className="text-2xs text-text-muted">Các kỹ năng đã vượt qua kỳ thi và được hệ thống công nhận.</p>
               </div>
             </div>
-            <span className="rounded-full bg-surface-subtle px-2.5 py-1 text-xs font-bold text-foreground border border-border">
+            <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-[11px] font-semibold leading-tight text-foreground border border-border whitespace-nowrap">
               {verifiedSkills.length} Huy hiệu
             </span>
           </div>

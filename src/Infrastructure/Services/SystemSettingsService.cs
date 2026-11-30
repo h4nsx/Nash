@@ -25,7 +25,11 @@ public class SystemSettingsService : ISystemSettingsService
         {
             var settings = await _context.SystemSettings.AsNoTracking().ToListAsync();
             cachedSettings = settings.ToDictionary(s => s.Key, s => s.Value);
-            _cache.Set(CacheKey, cachedSettings, TimeSpan.FromMinutes(30));
+            _cache.Set(CacheKey, cachedSettings, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30),
+                Size = 2
+            });
         }
         return cachedSettings;
     }

@@ -37,7 +37,11 @@ public class GeoIpService : IGeoIpService
             if (res != null && res.Status == "success")
             {
                 var result = (res.Country ?? "Unknown", res.CountryCode ?? "XX", res.City ?? string.Empty);
-                _cache.Set(cacheKey, result, TimeSpan.FromHours(24));
+                _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24),
+                    Size = 1
+                });
                 return result;
             }
         }
@@ -46,7 +50,13 @@ public class GeoIpService : IGeoIpService
             // Never block request flow if external GeoIP lookup times out or fails
         }
 
-        return ("Unknown", "XX", string.Empty);
+        var fallback = ("Unknown", "XX", string.Empty);
+        _cache.Set(cacheKey, fallback, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
+            Size = 1
+        });
+        return fallback;
     }
 
     private class IpApiResponse

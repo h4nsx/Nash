@@ -20,6 +20,7 @@ namespace Infrastructure.Migrations
                 .HasAnnotation("ProductVersion", "8.0.8")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Domain.Entities.AdminRole", b =>
@@ -120,6 +121,9 @@ namespace Infrastructure.Migrations
 
                     b.HasIndex("Slug")
                         .IsUnique();
+
+                    b.HasIndex("IsPublished", "PublishedAt")
+                        .IsDescending(false, true);
 
                     b.ToTable("Articles", (string)null);
                 });
@@ -382,9 +386,9 @@ namespace Infrastructure.Migrations
 
                     b.HasIndex("AcceptedDraftId");
 
-                    b.HasIndex("FreelancerId");
+                    b.HasIndex("FreelancerId", "Status");
 
-                    b.HasIndex("ProjectId");
+                    b.HasIndex("ProjectId", "Status");
 
                     b.ToTable("Contracts", (string)null);
                 });
@@ -680,11 +684,12 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FreelancerId");
-
-                    b.HasIndex("ProjectId");
-
                     b.HasIndex("SenderId");
+
+                    b.HasIndex("ProjectId", "Status");
+
+                    b.HasIndex("FreelancerId", "Status", "CreatedAt")
+                        .IsDescending(false, false, true);
 
                     b.ToTable("Invitations", (string)null);
                 });
@@ -747,9 +752,11 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FreelancerId");
+                    b.HasIndex("FreelancerId", "Score")
+                        .IsDescending(false, true);
 
-                    b.HasIndex("ProjectId");
+                    b.HasIndex("ProjectId", "Score")
+                        .IsDescending(false, true);
 
                     b.ToTable("Matches", (string)null);
                 });
@@ -862,7 +869,8 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "IsRead", "CreatedAt")
+                        .IsDescending(false, false, true);
 
                     b.ToTable("Notifications", (string)null);
                 });
@@ -919,6 +927,8 @@ namespace Infrastructure.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
+                    b.HasIndex("IsPublished", "Slug");
+
                     b.ToTable("Pages", (string)null);
                 });
 
@@ -971,13 +981,14 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ContractId");
-
                     b.HasIndex("MilestoneId");
 
                     b.HasIndex("PayeeId");
 
                     b.HasIndex("PayerId");
+
+                    b.HasIndex("ContractId", "Status", "CreatedAt")
+                        .IsDescending(false, false, true);
 
                     b.ToTable("PaymentTransactions");
                 });
@@ -1106,7 +1117,15 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClientId");
+                    b.HasIndex("Title");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Title"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Title"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("ClientId", "Status");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .IsDescending(false, true);
 
                     b.ToTable("Projects", (string)null);
                 });
@@ -1203,7 +1222,7 @@ namespace Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("11111111-1111-1111-1111-111111111111"),
-                            CreatedAt = new DateTime(2026, 11, 26, 14, 59, 23, 254, DateTimeKind.Utc).AddTicks(2669),
+                            CreatedAt = new DateTime(2026, 11, 30, 16, 42, 21, 966, DateTimeKind.Utc).AddTicks(8205),
                             Description = "Kỹ năng lập trình front-end với thư viện ReactJS.",
                             IsActive = true,
                             Name = "Phát triển ReactJS"
@@ -1211,7 +1230,7 @@ namespace Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("22222222-2222-2222-2222-222222222222"),
-                            CreatedAt = new DateTime(2026, 11, 26, 14, 59, 23, 254, DateTimeKind.Utc).AddTicks(2682),
+                            CreatedAt = new DateTime(2026, 11, 30, 16, 42, 21, 966, DateTimeKind.Utc).AddTicks(8220),
                             Description = "Kỹ năng xây dựng ứng dụng với ngôn ngữ C# và nền tảng .NET.",
                             IsActive = true,
                             Name = "Lập trình C# .NET"
@@ -1261,7 +1280,7 @@ namespace Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("33333333-3333-3333-3333-333333333333"),
-                            CreatedAt = new DateTime(2026, 11, 26, 14, 59, 23, 254, DateTimeKind.Utc).AddTicks(2923),
+                            CreatedAt = new DateTime(2026, 11, 30, 16, 42, 21, 966, DateTimeKind.Utc).AddTicks(8525),
                             PassingScore = 70,
                             SkillId = new Guid("11111111-1111-1111-1111-111111111111"),
                             Status = 1,
@@ -1273,7 +1292,7 @@ namespace Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("44444444-4444-4444-4444-444444444444"),
-                            CreatedAt = new DateTime(2026, 11, 26, 14, 59, 23, 254, DateTimeKind.Utc).AddTicks(2937),
+                            CreatedAt = new DateTime(2026, 11, 30, 16, 42, 21, 966, DateTimeKind.Utc).AddTicks(8541),
                             PassingScore = 80,
                             SkillId = new Guid("22222222-2222-2222-2222-222222222222"),
                             Status = 1,
@@ -1571,6 +1590,11 @@ namespace Infrastructure.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Email");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Email"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Email"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");

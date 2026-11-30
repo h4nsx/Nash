@@ -373,7 +373,7 @@ export default function PublicFreelancerDetailPage() {
                       {profile.verifiedSkills.map((sk, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 border border-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold leading-tight text-emerald-800 border border-emerald-200 whitespace-nowrap"
                         >
                           <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                           {sk}
