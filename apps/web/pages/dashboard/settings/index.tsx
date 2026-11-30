@@ -264,7 +264,7 @@ export default function SettingsPage() {
         )}
 
         {/* Tab Switcher */}
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-surface border border-border w-max">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border w-full sm:w-max">
           {user?.role === 'Freelancer' && (
             <>
               <button
@@ -431,7 +431,7 @@ export default function SettingsPage() {
                 >
                   {POPULAR_VIETNAMESE_BANKS.map((b) => (
                     <option key={b.bin} value={b.bin}>
-                      {b.name} ({b.short}) - BIN: {b.bin}
+                      {b.name} ({b.short})
                     </option>
                   ))}
                 </select>

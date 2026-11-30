@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Api.Authorization;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -18,12 +19,21 @@ public class CmsController : ControllerBase
     }
 
     // -- ARTICLES --
-    
+
     [HttpGet("articles")]
-    public async Task<ActionResult<ApiResponse<List<ArticleSummaryDto>>>> GetPublicArticles()
+    public async Task<ActionResult<ApiResponse<List<ArticleSummaryDto>>>> GetPublicArticles([FromQuery] string? category)
     {
-        var articles = await _cmsService.GetPublicArticlesAsync();
+        var articles = await _cmsService.GetPublicArticlesAsync(category);
         return Ok(ApiResponse<List<ArticleSummaryDto>>.Ok(articles));
+    }
+
+    [HttpGet("admin/articles")]
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    public async Task<ActionResult<ApiResponse<List<ArticleDto>>>> GetAdminArticles()
+    {
+        var articles = await _cmsService.GetAdminArticlesAsync();
+        return Ok(ApiResponse<List<ArticleDto>>.Ok(articles));
     }
 
     [HttpGet("articles/{slug}")]
@@ -37,6 +47,7 @@ public class CmsController : ControllerBase
 
     [HttpPost("articles")]
     [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
     public async Task<ActionResult<ApiResponse<object>>> CreateArticle([FromBody] CreateArticleDto request)
     {
         var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -50,6 +61,7 @@ public class CmsController : ControllerBase
 
     [HttpPut("articles/{id}")]
     [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
     public async Task<ActionResult<ApiResponse<object>>> UpdateArticle(Guid id, [FromBody] UpdateArticleDto request)
     {
         var (success, errors) = await _cmsService.UpdateArticleAsync(id, request);
@@ -60,6 +72,7 @@ public class CmsController : ControllerBase
 
     [HttpDelete("articles/{id}")]
     [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
     public async Task<ActionResult<ApiResponse<object>>> DeleteArticle(Guid id)
     {
         var (success, errors) = await _cmsService.DeleteArticleAsync(id);
@@ -69,6 +82,22 @@ public class CmsController : ControllerBase
     }
 
     // -- PAGES --
+
+    [HttpGet("pages")]
+    public async Task<ActionResult<ApiResponse<List<PageDto>>>> GetPublicPages([FromQuery] string? pageType)
+    {
+        var pages = await _cmsService.GetPublicPagesAsync(pageType);
+        return Ok(ApiResponse<List<PageDto>>.Ok(pages));
+    }
+
+    [HttpGet("admin/pages")]
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    public async Task<ActionResult<ApiResponse<List<PageDto>>>> GetAdminPages()
+    {
+        var pages = await _cmsService.GetAdminPagesAsync();
+        return Ok(ApiResponse<List<PageDto>>.Ok(pages));
+    }
 
     [HttpGet("pages/{slug}")]
     public async Task<ActionResult<ApiResponse<PageDto>>> GetPageBySlug(string slug)
@@ -81,6 +110,7 @@ public class CmsController : ControllerBase
 
     [HttpPost("pages")]
     [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
     public async Task<ActionResult<ApiResponse<object>>> CreatePage([FromBody] CreatePageDto request)
     {
         var (success, id, errors) = await _cmsService.CreatePageAsync(request);
@@ -91,6 +121,7 @@ public class CmsController : ControllerBase
 
     [HttpPut("pages/{id}")]
     [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
     public async Task<ActionResult<ApiResponse<object>>> UpdatePage(Guid id, [FromBody] UpdatePageDto request)
     {
         var (success, errors) = await _cmsService.UpdatePageAsync(id, request);
@@ -101,6 +132,7 @@ public class CmsController : ControllerBase
 
     [HttpDelete("pages/{id}")]
     [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
     public async Task<ActionResult<ApiResponse<object>>> DeletePage(Guid id)
     {
         var (success, errors) = await _cmsService.DeletePageAsync(id);
@@ -109,13 +141,63 @@ public class CmsController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { Message = "Xóa thành công." }));
     }
 
+    // -- FAQS --
+
+    [HttpGet("faqs")]
+    public async Task<ActionResult<ApiResponse<List<FaqItemDto>>>> GetPublicFaqs()
+    {
+        var faqs = await _cmsService.GetPublicFaqsAsync();
+        return Ok(ApiResponse<List<FaqItemDto>>.Ok(faqs));
+    }
+
+    [HttpGet("admin/faqs")]
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    public async Task<ActionResult<ApiResponse<List<FaqItemDto>>>> GetAdminFaqs()
+    {
+        var faqs = await _cmsService.GetAdminFaqsAsync();
+        return Ok(ApiResponse<List<FaqItemDto>>.Ok(faqs));
+    }
+
+    [HttpPost("faqs")]
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    public async Task<ActionResult<ApiResponse<object>>> CreateFaq([FromBody] UpsertFaqDto request)
+    {
+        var (success, id, errors) = await _cmsService.CreateFaqAsync(request);
+        if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "CREATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
+
+        return Ok(ApiResponse<object>.Ok(new { Id = id, Message = "Tạo FAQ thành công." }));
+    }
+
+    [HttpPut("faqs/{id}")]
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    public async Task<ActionResult<ApiResponse<object>>> UpdateFaq(Guid id, [FromBody] UpsertFaqDto request)
+    {
+        var (success, errors) = await _cmsService.UpdateFaqAsync(id, request);
+        if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "UPDATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
+
+        return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật FAQ thành công." }));
+    }
+
+    [HttpDelete("faqs/{id}")]
+    [Authorize(Roles = "Admin")]
+    [AdminPermission("cms")]
+    public async Task<ActionResult<ApiResponse<object>>> DeleteFaq(Guid id)
+    {
+        var (success, errors) = await _cmsService.DeleteFaqAsync(id);
+        if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "DELETE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
+
+        return Ok(ApiResponse<object>.Ok(new { Message = "Xóa FAQ thành công." }));
+    }
+
     // -- SITEMAP --
 
     [HttpGet("sitemap.xml")]
     public async Task<IActionResult> GetSitemap()
     {
-        // Ideally from configuration/settings, but hardcoded base url for now
-        var baseUrl = "https://nash.com"; 
+        var baseUrl = $"{Request.Scheme}://{Request.Host}";
         var xml = await _cmsService.GenerateSitemapXmlAsync(baseUrl);
         return Content(xml, "application/xml");
     }

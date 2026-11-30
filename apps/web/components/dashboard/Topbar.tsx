@@ -124,20 +124,24 @@ export function Topbar({ onToggleMobileMenu }: TopbarProps) {
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <button
           onClick={onToggleMobileMenu}
-          className="rounded-lg p-2 text-text-secondary hover:bg-surface-subtle hover:text-foreground md:hidden cursor-pointer"
+          className="rounded-lg p-2 text-text-secondary hover:bg-surface-subtle hover:text-foreground lg:hidden cursor-pointer shrink-0"
           aria-label="Mở menu"
         >
           <Menu className="h-5 w-5" />
         </button>
 
-        <form onSubmit={handleSearchSubmit} className="relative w-full max-w-sm hidden sm:block">
-          <Search className="absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+        <form onSubmit={handleSearchSubmit} className="relative w-full max-w-sm">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm nhanh dự án, hợp đồng, kỹ năng..."
-            className="w-full rounded-lg border border-border bg-surface-subtle py-2 pl-9 pr-3 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:bg-surface focus:outline-none focus:ring-1 focus:ring-primary transition-all shadow-2xs"
+            placeholder={
+              user?.role === 'Client'
+                ? 'Tìm nhanh dự án của bạn...'
+                : 'Tìm nhanh dự án, kỹ năng...'
+            }
+            className="w-full rounded-lg border border-border bg-surface-subtle py-1.5 sm:py-2 pl-8 sm:pl-9 pr-3 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:bg-surface focus:outline-none focus:ring-1 focus:ring-primary transition-all shadow-2xs"
           />
         </form>
       </div>
@@ -158,7 +162,7 @@ export function Topbar({ onToggleMobileMenu }: TopbarProps) {
           </button>
 
           {isOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-border bg-surface shadow-xl py-2 z-50 text-xs animate-in fade-in zoom-in-95">
+            <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-96 rounded-xl border border-border bg-surface shadow-xl py-2 z-50 text-xs animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-foreground">Hộp thông báo</span>

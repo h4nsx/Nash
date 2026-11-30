@@ -27,6 +27,10 @@ public class UserDto
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
+    public string? AdminRoleName { get; set; }
+    public string? ProfileSummary { get; set; }
+    public string? Location { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class UpdateUserDto

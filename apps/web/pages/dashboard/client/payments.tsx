@@ -158,7 +158,7 @@ export default function ClientPaymentsPage() {
 
         {/* Filters */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 print:hidden">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-surface border border-border">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border">
             {[
               { key: 'all' as const, label: `Tất cả (${transactions.length})` },
               { key: 'Completed' as const, label: `Hoàn tất (${completedList.length})` },

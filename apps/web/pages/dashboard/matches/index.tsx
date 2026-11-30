@@ -1,19 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   Inbox,
   CheckCircle2,
-  Calendar,
-  Clock,
+  AlertCircle,
   History,
   X,
   RefreshCw,
-  Handshake,
-  DollarSign
+  Handshake
 } from 'lucide-react';
 
 export interface ContractDraft {
@@ -57,13 +56,16 @@ const INVITATION_STATUS: Record<number, { label: string; color: string; bg: stri
 };
 
 export default function MatchesPage() {
+  const router = useRouter();
   const { user } = useAuth();
   const isClient = user?.role === 'Client';
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionBanner, setActionBanner] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [selectedInvitation, setSelectedInvitation] = useState<Invitation | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   // Counter-offer modal state
   const [isCounterModalOpen, setIsCounterModalOpen] = useState(false);
@@ -74,9 +76,10 @@ export default function MatchesPage() {
   const [counterError, setCounterError] = useState<string | null>(null);
   const [counterLoading, setCounterLoading] = useState(false);
 
-  // Pre-Acceptance Confirmation Modal State
+  // Pre-Acceptance & Decline Confirmation Modal State
   const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false);
   const [acceptConfirmed, setAcceptConfirmed] = useState(false);
+  const [isDeclineModalOpen, setIsDeclineModalOpen] = useState(false);
 
   const fetchInvitations = async () => {
     try {
@@ -87,6 +90,14 @@ export default function MatchesPage() {
       });
       if (res.success && res.data) {
         setInvitations(res.data);
+        const queryId = typeof router.query.id === 'string' ? router.query.id : null;
+        if (queryId) {
+          const fromQuery = res.data.find((i) => i.id === queryId);
+          if (fromQuery) {
+            setSelectedInvitation(fromQuery);
+            return;
+          }
+        }
         if (selectedInvitation) {
           const updated = res.data.find((i) => i.id === selectedInvitation.id);
           if (updated) setSelectedInvitation(updated);
@@ -106,23 +117,33 @@ export default function MatchesPage() {
   };
 
   useEffect(() => {
-    fetchInvitations();
-  }, []);
+    if (router.isReady) {
+      fetchInvitations();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.id]);
 
   const handleAction = async (id: string, action: 'accept' | 'decline') => {
     try {
       setProcessingId(id);
+      setError(null);
+      setActionBanner(null);
       const res = await apiClient(`/handshake/invitations/${id}/${action}`, {
         method: 'POST',
       });
       if (res.success) {
+        setActionBanner(
+          action === 'accept'
+            ? 'Đã chốt điều khoản và kích hoạt hợp đồng thành công! Bạn có thể theo dõi tiến độ tại mục Hợp đồng.'
+            : 'Đã từ chối lời mời hợp tác.'
+        );
         await fetchInvitations();
       }
     } catch (err: unknown) {
       if (err instanceof ApiException) {
-        alert(err.error?.message || `Không thể ${action === 'accept' ? 'chấp nhận' : 'từ chối'} lời mời.`);
+        setError(err.error?.message || `Không thể ${action === 'accept' ? 'chấp nhận' : 'từ chối'} lời mời.`);
       } else {
-        alert('Đã xảy ra lỗi khi kết nối với máy chủ.');
+        setError('Đã xảy ra lỗi khi kết nối với máy chủ.');
       }
     } finally {
       setProcessingId(null);
@@ -190,6 +211,7 @@ export default function MatchesPage() {
 
       if (res.success) {
         setIsCounterModalOpen(false);
+        setActionBanner('Đã gửi đề xuất thương lượng phiên bản mới thành công.');
         await fetchInvitations();
       }
     } catch (err: unknown) {
@@ -289,8 +311,31 @@ export default function MatchesPage() {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-danger-bg p-4 text-xs text-danger">
-            {error}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-danger-bg p-4 text-xs text-danger">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button onClick={() => setError(null)} className="text-danger hover:opacity-70 cursor-pointer">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {actionBanner && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{actionBanner}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <Link href="/dashboard/work" className="text-primary underline hover:text-primary-hover">
+                Xem hợp đồng →
+              </Link>
+              <button onClick={() => setActionBanner(null)} className="text-emerald-700 hover:text-emerald-900 cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -324,7 +369,14 @@ export default function MatchesPage() {
                   return (
                     <div
                       key={inv.id}
-                      onClick={() => setSelectedInvitation(inv)}
+                      onClick={() => {
+                        setSelectedInvitation(inv);
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          setTimeout(() => {
+                            detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 50);
+                        }
+                      }}
                       className={`p-3.5 rounded-lg border transition-all cursor-pointer ${
                         isSelected
                           ? 'border-primary bg-primary-soft shadow-2xs'
@@ -364,7 +416,7 @@ export default function MatchesPage() {
           </div>
 
           {/* Right Column: Selected Invitation & Contract Draft Details (8 cols) */}
-          <div className="lg:col-span-8">
+          <div ref={detailRef} className="lg:col-span-8">
             {selectedInvitation ? (
               <div className="rounded-xl border border-border bg-surface shadow-2xs overflow-hidden">
                 
@@ -394,7 +446,7 @@ export default function MatchesPage() {
                     {isActionable && (
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
-                          onClick={() => handleAction(selectedInvitation.id, 'decline')}
+                          onClick={() => setIsDeclineModalOpen(true)}
                           disabled={processingId === selectedInvitation.id}
                           className="rounded-lg border border-border bg-surface hover:bg-danger-bg hover:text-danger hover:border-rose-200 px-3 py-1.5 text-xs font-semibold text-text-secondary transition-colors cursor-pointer"
                         >
@@ -519,12 +571,12 @@ export default function MatchesPage() {
                   </div>
 
                   <div className="space-y-3">
-                    {selectedInvitation.contractDrafts
+                    {[...selectedInvitation.contractDrafts]
                       .sort((a, b) => b.versionNumber - a.versionNumber)
                       .map((draft) => (
                         <div
                           key={draft.id}
-                          className="p-3.5 rounded-lg border border-border bg-surface flex items-center justify-between text-xs"
+                          className="p-3.5 rounded-lg border border-border bg-surface flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
                           <div>
                             <span className="font-bold text-foreground">Bản thảo v{draft.versionNumber}</span>
@@ -565,7 +617,7 @@ export default function MatchesPage() {
                     </Link>
                   ) : (
                     <Link
-                      href="/dashboard/profile"
+                      href="/dashboard/skills"
                       className="inline-flex items-center gap-1.5 rounded-lg bg-primary hover:bg-primary-hover px-4 py-2 text-xs font-semibold text-white transition-colors"
                     >
                       Làm bài thi kỹ năng để nhận lời mời →
@@ -751,6 +803,53 @@ export default function MatchesPage() {
                 className="rounded-lg bg-primary hover:bg-primary-hover px-5 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 {processingId === selectedInvitation.id ? 'Đang kích hoạt...' : 'Xác nhận Ký Hợp Đồng'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Decline Confirmation Modal */}
+      {isDeclineModalOpen && selectedInvitation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-danger" />
+                <h3 className="text-sm font-bold text-foreground">Xác Nhận Từ Chối Lời Mời</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDeclineModalOpen(false)}
+                className="rounded-lg p-1 text-text-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-text-secondary leading-relaxed">
+              Bạn có chắc chắn muốn từ chối lời mời hợp tác cho dự án{' '}
+              <strong className="text-foreground">{selectedInvitation.projectTitle}</strong>? Thao tác này không thể hoàn tác.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setIsDeclineModalOpen(false)}
+                className="rounded-lg border border-border px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-subtle cursor-pointer"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                disabled={processingId === selectedInvitation.id}
+                onClick={async () => {
+                  setIsDeclineModalOpen(false);
+                  await handleAction(selectedInvitation.id, 'decline');
+                }}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {processingId === selectedInvitation.id ? 'Đang xử lý...' : 'Xác nhận từ chối'}
               </button>
             </div>
           </div>

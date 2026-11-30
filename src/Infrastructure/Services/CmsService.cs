@@ -24,6 +24,7 @@ public class CmsService : ICmsService
         {
             Title = request.Title,
             Slug = request.Slug,
+            Category = string.IsNullOrWhiteSpace(request.Category) ? "News" : request.Category,
             ContentHtml = request.ContentHtml,
             ContentJson = request.ContentJson,
             ThumbnailUrl = request.ThumbnailUrl,
@@ -56,16 +57,17 @@ public class CmsService : ICmsService
 
         article.Title = request.Title;
         article.Slug = request.Slug;
+        article.Category = string.IsNullOrWhiteSpace(request.Category) ? "News" : request.Category;
         article.ContentHtml = request.ContentHtml;
         article.ContentJson = request.ContentJson;
         article.ThumbnailUrl = request.ThumbnailUrl;
-        
+
         if (!article.IsPublished && request.IsPublished)
         {
             article.PublishedAt = DateTime.UtcNow;
         }
         article.IsPublished = request.IsPublished;
-        
+
         article.SeoTitle = request.SeoTitle;
         article.SeoDescription = request.SeoDescription;
         article.SeoKeywords = request.SeoKeywords;
@@ -93,38 +95,56 @@ public class CmsService : ICmsService
 
         if (article == null) return null;
 
-        return new ArticleDto
-        {
-            Id = article.Id,
-            Title = article.Title,
-            Slug = article.Slug,
-            ContentHtml = article.ContentHtml,
-            ContentJson = article.ContentJson,
-            ThumbnailUrl = article.ThumbnailUrl,
-            IsPublished = article.IsPublished,
-            PublishedAt = article.PublishedAt,
-            SeoTitle = article.SeoTitle,
-            SeoDescription = article.SeoDescription,
-            SeoKeywords = article.SeoKeywords,
-            AuthorName = $"{article.Author.FirstName} {article.Author.LastName}".Trim()
-        };
+        return MapArticle(article);
     }
 
-    public async Task<List<ArticleSummaryDto>> GetPublicArticlesAsync()
+    public async Task<List<ArticleSummaryDto>> GetPublicArticlesAsync(string? category = null)
     {
-        return await _context.Articles
-            .Where(a => a.IsPublished)
+        var query = _context.Articles.Where(a => a.IsPublished);
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query = query.Where(a => a.Category == category);
+        }
+
+        return await query
             .OrderByDescending(a => a.PublishedAt)
             .Select(a => new ArticleSummaryDto
             {
                 Id = a.Id,
                 Title = a.Title,
                 Slug = a.Slug,
+                Category = a.Category,
                 ThumbnailUrl = a.ThumbnailUrl,
                 PublishedAt = a.PublishedAt
             })
             .ToListAsync();
     }
+
+    public async Task<List<ArticleDto>> GetAdminArticlesAsync()
+    {
+        var items = await _context.Articles
+            .Include(a => a.Author)
+            .OrderByDescending(a => a.UpdatedAt)
+            .ToListAsync();
+        return items.Select(MapArticle).ToList();
+    }
+
+    private static ArticleDto MapArticle(Article a) => new()
+    {
+        Id = a.Id,
+        Title = a.Title,
+        Slug = a.Slug,
+        Category = a.Category,
+        ContentHtml = a.ContentHtml,
+        ContentJson = a.ContentJson,
+        ThumbnailUrl = a.ThumbnailUrl,
+        IsPublished = a.IsPublished,
+        PublishedAt = a.PublishedAt,
+        SeoTitle = a.SeoTitle,
+        SeoDescription = a.SeoDescription,
+        SeoKeywords = a.SeoKeywords,
+        AuthorName = a.Author != null ? $"{a.Author.FirstName} {a.Author.LastName}".Trim() : "Admin"
+    };
 
     // Pages
     public async Task<(bool Success, Guid PageId, string[] Errors)> CreatePageAsync(CreatePageDto request)
@@ -136,6 +156,7 @@ public class CmsService : ICmsService
         {
             Title = request.Title,
             Slug = request.Slug,
+            PageType = string.IsNullOrWhiteSpace(request.PageType) ? "Docs" : request.PageType,
             ContentHtml = request.ContentHtml,
             ContentJson = request.ContentJson,
             IsPublished = request.IsPublished,
@@ -165,6 +186,7 @@ public class CmsService : ICmsService
 
         page.Title = request.Title;
         page.Slug = request.Slug;
+        page.PageType = string.IsNullOrWhiteSpace(request.PageType) ? "Docs" : request.PageType;
         page.ContentHtml = request.ContentHtml;
         page.ContentJson = request.ContentJson;
         page.IsPublished = request.IsPublished;
@@ -190,21 +212,116 @@ public class CmsService : ICmsService
     public async Task<PageDto?> GetPageBySlugAsync(string slug)
     {
         var page = await _context.Pages.FirstOrDefaultAsync(p => p.Slug == slug && p.IsPublished);
-        if (page == null) return null;
-
-        return new PageDto
-        {
-            Id = page.Id,
-            Title = page.Title,
-            Slug = page.Slug,
-            ContentHtml = page.ContentHtml,
-            ContentJson = page.ContentJson,
-            IsPublished = page.IsPublished,
-            SeoTitle = page.SeoTitle,
-            SeoDescription = page.SeoDescription,
-            SeoKeywords = page.SeoKeywords
-        };
+        return page == null ? null : MapPage(page);
     }
+
+    public async Task<List<PageDto>> GetPublicPagesAsync(string? pageType = null)
+    {
+        var query = _context.Pages.Where(p => p.IsPublished);
+        if (!string.IsNullOrWhiteSpace(pageType))
+        {
+            query = query.Where(p => p.PageType == pageType);
+        }
+
+        var items = await query.OrderBy(p => p.Title).ToListAsync();
+        return items.Select(MapPage).ToList();
+    }
+
+    public async Task<List<PageDto>> GetAdminPagesAsync()
+    {
+        var items = await _context.Pages.OrderByDescending(p => p.UpdatedAt).ToListAsync();
+        return items.Select(MapPage).ToList();
+    }
+
+    private static PageDto MapPage(Page p) => new()
+    {
+        Id = p.Id,
+        Title = p.Title,
+        Slug = p.Slug,
+        PageType = p.PageType,
+        ContentHtml = p.ContentHtml,
+        ContentJson = p.ContentJson,
+        IsPublished = p.IsPublished,
+        SeoTitle = p.SeoTitle,
+        SeoDescription = p.SeoDescription,
+        SeoKeywords = p.SeoKeywords,
+        UpdatedAt = p.UpdatedAt
+    };
+
+    // FAQs
+    public async Task<List<FaqItemDto>> GetPublicFaqsAsync()
+    {
+        return await _context.FaqItems
+            .Where(f => f.IsPublished)
+            .OrderBy(f => f.SortOrder)
+            .ThenBy(f => f.CreatedAt)
+            .Select(f => MapFaq(f))
+            .ToListAsync();
+    }
+
+    public async Task<List<FaqItemDto>> GetAdminFaqsAsync()
+    {
+        return await _context.FaqItems
+            .OrderBy(f => f.SortOrder)
+            .ThenByDescending(f => f.UpdatedAt)
+            .Select(f => MapFaq(f))
+            .ToListAsync();
+    }
+
+    public async Task<(bool Success, Guid Id, string[] Errors)> CreateFaqAsync(UpsertFaqDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Question))
+            return (false, Guid.Empty, new[] { "Câu hỏi không được để trống." });
+
+        var faq = new FaqItem
+        {
+            Question = request.Question.Trim(),
+            AnswerHtml = request.AnswerHtml,
+            Category = string.IsNullOrWhiteSpace(request.Category) ? "Chung" : request.Category.Trim(),
+            SortOrder = request.SortOrder,
+            IsPublished = request.IsPublished
+        };
+
+        _context.FaqItems.Add(faq);
+        await _context.SaveChangesAsync();
+        return (true, faq.Id, Array.Empty<string>());
+    }
+
+    public async Task<(bool Success, string[] Errors)> UpdateFaqAsync(Guid id, UpsertFaqDto request)
+    {
+        var faq = await _context.FaqItems.FindAsync(id);
+        if (faq == null) return (false, new[] { "Không tìm thấy FAQ." });
+
+        faq.Question = request.Question.Trim();
+        faq.AnswerHtml = request.AnswerHtml;
+        faq.Category = string.IsNullOrWhiteSpace(request.Category) ? "Chung" : request.Category.Trim();
+        faq.SortOrder = request.SortOrder;
+        faq.IsPublished = request.IsPublished;
+        faq.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+        return (true, Array.Empty<string>());
+    }
+
+    public async Task<(bool Success, string[] Errors)> DeleteFaqAsync(Guid id)
+    {
+        var faq = await _context.FaqItems.FindAsync(id);
+        if (faq == null) return (false, new[] { "Không tìm thấy FAQ." });
+
+        _context.FaqItems.Remove(faq);
+        await _context.SaveChangesAsync();
+        return (true, Array.Empty<string>());
+    }
+
+    private static FaqItemDto MapFaq(FaqItem f) => new()
+    {
+        Id = f.Id,
+        Question = f.Question,
+        AnswerHtml = f.AnswerHtml,
+        Category = f.Category,
+        SortOrder = f.SortOrder,
+        IsPublished = f.IsPublished
+    };
 
     public async Task<string> GenerateSitemapXmlAsync(string baseUrl)
     {
@@ -215,14 +332,13 @@ public class CmsService : ICmsService
 
         var pages = await _context.Pages
             .Where(p => p.IsPublished)
-            .Select(p => new { p.Slug, p.UpdatedAt })
+            .Select(p => new { p.Slug, p.PageType, p.UpdatedAt })
             .ToListAsync();
 
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
 
-        // Base URL
         sb.AppendLine("  <url>");
         sb.AppendLine($"    <loc>{baseUrl}</loc>");
         sb.AppendLine("    <changefreq>daily</changefreq>");
@@ -231,8 +347,9 @@ public class CmsService : ICmsService
 
         foreach (var p in pages)
         {
+            var path = p.PageType == "Docs" ? $"docs/{p.Slug}" : p.Slug;
             sb.AppendLine("  <url>");
-            sb.AppendLine($"    <loc>{baseUrl}/{p.Slug}</loc>");
+            sb.AppendLine($"    <loc>{baseUrl}/{path}</loc>");
             sb.AppendLine($"    <lastmod>{p.UpdatedAt:yyyy-MM-dd}</lastmod>");
             sb.AppendLine("    <changefreq>weekly</changefreq>");
             sb.AppendLine("    <priority>0.8</priority>");
@@ -242,7 +359,7 @@ public class CmsService : ICmsService
         foreach (var a in articles)
         {
             sb.AppendLine("  <url>");
-            sb.AppendLine($"    <loc>{baseUrl}/blog/{a.Slug}</loc>");
+            sb.AppendLine($"    <loc>{baseUrl}/news/{a.Slug}</loc>");
             sb.AppendLine($"    <lastmod>{a.UpdatedAt:yyyy-MM-dd}</lastmod>");
             sb.AppendLine("    <changefreq>monthly</changefreq>");
             sb.AppendLine("    <priority>0.6</priority>");

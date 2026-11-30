@@ -5,7 +5,6 @@ import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
-  User,
   Briefcase,
   GraduationCap,
   Award,
@@ -19,8 +18,7 @@ import {
   Calendar,
   Languages,
   FolderGit2,
-  Sparkles,
-  Star
+  Sparkles
 } from 'lucide-react';
 
 interface PortfolioItem {
@@ -140,19 +138,20 @@ export default function ProfileViewPage() {
 
       <div className="mx-auto max-w-5xl space-y-6 pb-12">
         {/* Top Action Bar */}
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-2xs font-semibold text-emerald-700 border border-emerald-200">
-              <ShieldCheck className="h-3.5 w-3.5" /> Chế độ xem thực tế của Khách hàng
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex items-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>Chế độ xem thực tế của Khách hàng</span>
             </span>
           </div>
 
           <Link
             href="/dashboard/profile/edit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary-hover transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary-hover transition-colors w-full sm:w-auto shrink-0"
           >
             <Edit3 className="h-3.5 w-3.5" />
-            Chỉnh sửa hồ sơ & portfolio
+            Chỉnh sửa hồ sơ &amp; portfolio
           </Link>
         </div>
 
@@ -163,51 +162,51 @@ export default function ProfileViewPage() {
         )}
 
         {/* Hero Header Card */}
-        <div className="rounded-2xl border border-border bg-surface p-6 shadow-xs">
-          <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+        <div className="rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-xs">
+          <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
             {/* Left: Avatar + Title info */}
-            <div className="flex items-start gap-4">
-              <div className="relative">
-                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-soft text-2xl font-black text-primary border border-border">
+            <div className="flex items-start gap-3.5 sm:gap-4 min-w-0 flex-1">
+              <div className="relative shrink-0">
+                <div className="flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-primary-soft text-xl sm:text-2xl font-black text-primary border border-border">
                   {user?.lastName?.[0] || 'U'}
                 </div>
                 {profile?.isAvailable && (
                   <span
-                    className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-2 border-surface bg-emerald-500"
+                    className="absolute -bottom-1 -right-1 h-4 w-4 sm:h-5 sm:w-5 rounded-full border-2 border-surface bg-emerald-500"
                     title="Sẵn sàng nhận dự án"
                   />
                 )}
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight text-foreground">
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
                     {user?.lastName} {user?.firstName}
                   </h1>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2 py-0.5 text-3xs font-bold text-emerald-800">
-                    <CheckCircle2 className="h-3 w-3" /> Đã xác thực KYC
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap shrink-0">
+                    <CheckCircle2 className="h-3 w-3 shrink-0" /> Đã xác thực KYC
                   </span>
                 </div>
 
-                <p className="text-xs font-semibold text-primary">
+                <p className="text-xs font-semibold text-primary leading-relaxed">
                   {profile?.headline || 'Chuyên gia Freelancer trên nền tảng NASH'}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-2xs text-text-muted">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-2xs text-text-muted">
                   {(profile?.city || profile?.country) && (
                     <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3" />
+                      <MapPin className="h-3 w-3 shrink-0" />
                       {profile.city ? `${profile.city}, ` : ''}{profile.country}
                     </span>
                   )}
                   {profile?.timezone && (
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> {profile.timezone}
+                      <Clock className="h-3 w-3 shrink-0" /> {profile.timezone}
                     </span>
                   )}
                   {profile?.hoursPerWeek && (
                     <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3" /> {profile.hoursPerWeek}
+                      <Calendar className="h-3 w-3 shrink-0" /> {profile.hoursPerWeek}
                     </span>
                   )}
                 </div>
@@ -215,24 +214,26 @@ export default function ProfileViewPage() {
             </div>
 
             {/* Right: Key Stats Card */}
-            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-surface-subtle p-4 md:flex-col md:items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-1 gap-3.5 rounded-xl border border-border bg-surface-subtle p-4 md:min-w-[200px] md:text-right">
               <div>
                 <div className="text-2xs text-text-muted">Mức thù lao</div>
-                <div className="text-lg font-black text-foreground">
-                  {profile?.hourlyRate ? `$${profile.hourlyRate}/giờ` : 'Thương lượng'}
+                <div className="text-base sm:text-lg font-black font-mono text-foreground mt-0.5">
+                  {profile?.hourlyRate
+                    ? `${new Intl.NumberFormat('vi-VN').format(profile.hourlyRate)} ₫/giờ`
+                    : 'Thương lượng'}
                 </div>
               </div>
 
               <div className="md:text-right">
                 <div className="text-2xs text-text-muted">Job Success Score</div>
-                <div className="inline-flex items-center gap-1 text-sm font-bold text-emerald-600">
-                  <Sparkles className="h-3.5 w-3.5" /> {profile?.jobSuccessScore || 100}% Thành công
+                <div className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-emerald-600 mt-0.5">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" /> {profile?.jobSuccessScore || 100}% Thành công
                 </div>
               </div>
 
               <div className="md:text-right">
                 <div className="text-2xs text-text-muted">Kinh nghiệm</div>
-                <div className="text-xs font-bold text-foreground">
+                <div className="text-xs font-bold text-foreground mt-0.5">
                   {profile?.yearsOfExperience ? `${profile.yearsOfExperience} năm thực chiến` : 'Chưa cập nhật'}
                 </div>
               </div>
@@ -241,7 +242,7 @@ export default function ProfileViewPage() {
 
           {/* Social Links Bar */}
           {(profile?.githubUrl || profile?.linkedinUrl || profile?.websiteUrl) && (
-            <div className="mt-5 flex items-center gap-3 border-t border-border/60 pt-4 text-xs">
+            <div className="mt-5 flex flex-wrap items-center gap-2 sm:gap-3 border-t border-border/60 pt-4 text-xs">
               {profile.githubUrl && (
                 <a
                   href={profile.githubUrl}
@@ -290,7 +291,7 @@ export default function ProfileViewPage() {
 
             {/* Portfolio Showcase Grid */}
             <div className="rounded-xl border border-border bg-surface p-6 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
                 <div className="flex items-center gap-2">
                   <Briefcase className="h-4 w-4 text-primary" />
                   <h2 className="text-sm font-bold text-foreground">Dự Án Tiêu Biểu ({profile?.portfolioItems?.length || 0})</h2>
@@ -362,7 +363,7 @@ export default function ProfileViewPage() {
                   {profile.workExperiences.map((exp) => (
                     <div key={exp.id} className="relative pl-6 border-l-2 border-primary/30 space-y-1">
                       <div className="absolute -left-1.5 top-1 h-3 w-3 rounded-full bg-primary" />
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="text-xs font-bold text-foreground">{exp.position}</span>
                         <span className="text-3xs text-text-muted">
                           {new Date(exp.startDate).toLocaleDateString('vi-VN')} -{' '}
@@ -398,7 +399,7 @@ export default function ProfileViewPage() {
                   <div className="mt-2">
                     <Link
                       href="/dashboard/skills"
-                      className="rounded-lg bg-primary-soft px-3 py-1.5 text-2xs font-bold text-primary hover:bg-primary-soft/80"
+                      className="inline-block rounded-lg bg-primary-soft px-3 py-1.5 text-2xs font-bold text-primary hover:bg-primary-soft/80"
                     >
                       Bắt đầu làm bài thi
                     </Link>

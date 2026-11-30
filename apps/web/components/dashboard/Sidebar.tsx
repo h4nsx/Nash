@@ -12,7 +12,8 @@ import {
   X,
   User,
   Building2,
-  CreditCard
+  CreditCard,
+  Wallet
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -41,6 +42,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
         { name: 'Việc đang làm & Mốc nộp', href: '/dashboard/work', icon: Briefcase },
         { name: 'Lời mời nhận được', href: '/dashboard/matches', icon: Handshake },
         { name: 'Tìm việc & Xem dự án', href: '/dashboard/projects', icon: FolderKanban },
+        { name: 'Thu nhập & Giao dịch', href: '/dashboard/earnings', icon: Wallet },
         { name: 'Hồ sơ & Portfolio', href: '/dashboard/profile', icon: User },
         { name: 'Khảo thí Kỹ năng', href: '/dashboard/skills', icon: Award },
         { name: 'Cài đặt tài khoản', href: '/dashboard/settings', icon: Settings },
@@ -54,11 +56,11 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
           NASH
         </Link>
 
-        {/* Mobile close button */}
+        {/* Mobile & Tablet close button */}
         {onCloseMobile && (
           <button
             onClick={onCloseMobile}
-            className="absolute right-4 rounded-lg p-1.5 text-text-muted hover:text-foreground hover:bg-surface-subtle md:hidden cursor-pointer"
+            className="absolute right-4 rounded-lg p-1.5 text-text-muted hover:text-foreground hover:bg-surface-subtle lg:hidden cursor-pointer"
             aria-label="Đóng thanh điều hướng"
           >
             <X className="h-5 w-5" />

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -176,6 +176,7 @@ export default function ClientProjectsPage() {
   const [inspectFreelancerId, setInspectFreelancerId] = useState<string | null>(null);
   const [offerTarget, setOfferTarget] = useState<{ id: string; name: string } | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (router.isReady && typeof router.query.q === 'string') {
@@ -239,14 +240,17 @@ export default function ClientProjectsPage() {
     }
   }, []);
 
+  const activeProjectId = activeProject?.id;
+  const activeProjectStatus = activeProject?.status;
+
   useEffect(() => {
-    if (!activeProject || activeProject.status === 0) {
+    if (!activeProjectId || activeProjectStatus === 0) {
       setCandidates([]);
       setMatchError(null);
       return;
     }
-    fetchMatchesForProject(activeProject.id);
-  }, [activeProject?.id, activeProject?.status, fetchMatchesForProject]);
+    fetchMatchesForProject(activeProjectId);
+  }, [activeProjectId, activeProjectStatus, fetchMatchesForProject]);
 
   const handleGenerateMatches = async (projectId: string) => {
     try {
@@ -669,7 +673,14 @@ export default function ClientProjectsPage() {
                   return (
                     <div
                       key={proj.id}
-                      onClick={() => setSelectedProjectId(proj.id)}
+                      onClick={() => {
+                        setSelectedProjectId(proj.id);
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          setTimeout(() => {
+                            detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 50);
+                        }
+                      }}
                       className={`group relative rounded-xl border p-4 transition-all cursor-pointer ${
                         isSelected
                           ? 'border-primary bg-primary-soft/30 shadow-xs'
@@ -715,7 +726,7 @@ export default function ClientProjectsPage() {
           </div>
 
           {/* Right Column: Smart Match Top 3 for Active Project (7 Cols) */}
-          <div className="lg:col-span-7 space-y-4">
+          <div ref={detailRef} className="lg:col-span-7 space-y-4">
             <div className="rounded-2xl border border-border bg-surface p-6 shadow-xs space-y-5">
               {activeProject ? (
                 <>

@@ -294,17 +294,17 @@ export default function EditProfilePage() {
 
       <form onSubmit={handleSave} className="mx-auto max-w-4xl space-y-6 pb-12">
         {/* Top bar navigation & Actions */}
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
             <Link
               href="/dashboard/profile"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary hover:text-foreground transition-colors self-start whitespace-nowrap"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               Xem hồ sơ công khai
             </Link>
-            <div>
-              <h1 className="text-base font-bold text-foreground">Hồ Sơ & Portfolio Toàn Diện</h1>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-foreground">Hồ Sơ &amp; Portfolio Toàn Diện</h1>
               <p className="text-2xs text-text-muted">Chuẩn hóa thông tin năng lực để tối ưu thuật toán Smart Match.</p>
             </div>
           </div>
@@ -312,9 +312,9 @@ export default function EditProfilePage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-primary-hover transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-primary-hover transition-colors cursor-pointer w-full sm:w-auto shrink-0 whitespace-nowrap"
           >
-            <Save className="h-4 w-4" />
+            <Save className="h-4 w-4 shrink-0" />
             {saving ? 'Đang lưu...' : 'Lưu tất cả thay đổi'}
           </button>
         </div>
@@ -356,13 +356,14 @@ export default function EditProfilePage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Mức thù lao mong muốn ($/giờ)</label>
+              <label className="text-xs font-semibold text-foreground">Mức thù lao mong muốn (VND/giờ)</label>
               <input
                 type="number"
-                step="0.5"
+                step="10000"
+                min="0"
                 value={hourlyRate}
                 onChange={(e) => setHourlyRate(e.target.value)}
-                placeholder="VD: 30"
+                placeholder="VD: 300000"
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
               />
             </div>
@@ -393,7 +394,7 @@ export default function EditProfilePage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">Trạng thái nhận việc</label>
-              <div className="flex items-center gap-4 pt-1.5">
+              <div className="flex flex-wrap items-center gap-3 pt-1.5">
                 <label className="flex items-center gap-2 text-xs cursor-pointer">
                   <input
                     type="radio"
@@ -418,8 +419,8 @@ export default function EditProfilePage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Thành phố & Quốc gia</label>
-              <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-semibold text-foreground">Thành phố &amp; Quốc gia</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   type="text"
                   value={city}
@@ -503,8 +504,8 @@ export default function EditProfilePage() {
         </div>
 
         {/* 3. Portfolio Showcase Items */}
-        <div className="rounded-xl border border-border bg-surface p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+        <div className="rounded-xl border border-border bg-surface p-4 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
             <div className="flex items-center gap-2">
               <Briefcase className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold text-foreground">3. Dự Án Tiêu Biểu (Portfolio Showcase)</h2>
@@ -630,8 +631,8 @@ export default function EditProfilePage() {
         </div>
 
         {/* 4. Work Experience */}
-        <div className="rounded-xl border border-border bg-surface p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+        <div className="rounded-xl border border-border bg-surface p-4 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold text-foreground">4. Kinh Nghiệm Làm Việc (Work Experience)</h2>
@@ -756,8 +757,8 @@ export default function EditProfilePage() {
         {/* 5. Education & Certifications */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {/* Education */}
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div className="rounded-xl border border-border bg-surface p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
               <div className="flex items-center gap-2">
                 <GraduationCap className="h-4 w-4 text-primary" />
                 <h2 className="text-sm font-bold text-foreground">Học Vấn (Education)</h2>
@@ -850,8 +851,8 @@ export default function EditProfilePage() {
           </div>
 
           {/* Certifications */}
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div className="rounded-xl border border-border bg-surface p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
               <div className="flex items-center gap-2">
                 <Award className="h-4 w-4 text-primary" />
                 <h2 className="text-sm font-bold text-foreground">Chứng Chỉ Quốc Tế</h2>
@@ -932,8 +933,8 @@ export default function EditProfilePage() {
         </div>
 
         {/* 6. Languages */}
-        <div className="rounded-xl border border-border bg-surface p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+        <div className="rounded-xl border border-border bg-surface p-4 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
             <div className="flex items-center gap-2">
               <Languages className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold text-foreground">6. Ngôn Ngữ Giao Tiếp (Languages)</h2>

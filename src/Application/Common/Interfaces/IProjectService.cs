@@ -14,6 +14,8 @@ public interface IProjectService
     Task<ProjectDto?> GetProjectByIdAsync(Guid projectId);
     Task<List<ProjectDto>> GetClientProjectsAsync(string clientId);
     Task<List<ProjectDto>> GetPublishedProjectsAsync();
+    Task<List<AdminProjectDto>> GetAllProjectsForAdminAsync(int? status = null, string? search = null);
+    Task<(bool Success, string[] Errors)> AdminCloseProjectAsync(Guid projectId);
 }
 
 public class CreateProjectDto
@@ -97,4 +99,21 @@ public class ProjectSkillRequirementDto
     public string SkillName { get; set; } = string.Empty;
     public bool IsMandatory { get; set; }
     public int? MinimumExperienceYears { get; set; }
+}
+
+public class AdminProjectDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string ClientName { get; set; } = string.Empty;
+    public string ClientEmail { get; set; } = string.Empty;
+    public PricingType PricingType { get; set; }
+    public decimal? BudgetMin { get; set; }
+    public decimal? BudgetMax { get; set; }
+    public decimal? HourlyRateMin { get; set; }
+    public decimal? HourlyRateMax { get; set; }
+    public ProjectStatus Status { get; set; }
+    public int SkillsCount { get; set; }
+    public DateTime CreatedAt { get; set; }
 }

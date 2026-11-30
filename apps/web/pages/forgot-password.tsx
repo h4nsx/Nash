@@ -9,11 +9,21 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [mockResetToken, setMockResetToken] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    const emailTrimmed = email.trim();
+    if (!emailTrimmed) {
+      setEmailError('Vui lòng nhập địa chỉ email.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      setEmailError('Địa chỉ email không đúng định dạng.');
+      return;
+    }
+    setEmailError(null);
 
     setLoading(true);
     setStatus('idle');
@@ -100,11 +110,11 @@ export default function ForgotPasswordPage() {
               </div>
             </div>
           ) : (
-            <form className="space-y-5" onSubmit={handleSubmit}>
+            <form noValidate className="space-y-5" onSubmit={handleSubmit}>
               {status === 'error' && (
-                <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-rose-900 flex items-start gap-2.5 text-sm">
-                  <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-                  <p>{errorMessage}</p>
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-rose-800 flex items-start gap-2.5 text-xs">
+                  <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                  <p className="font-medium leading-relaxed">{errorMessage}</p>
                 </div>
               )}
 
@@ -116,12 +126,24 @@ export default function ForgotPasswordPage() {
                   <input
                     id={emailInputId}
                     type="email"
-                    required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tenban@example.com"
-                    className="block w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs"
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (emailError) setEmailError(null);
+                    }}
+                    aria-invalid={Boolean(emailError)}
+                    placeholder="Email của bạn"
+                    className={`block w-full rounded-lg border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-text-muted focus:outline-none focus:ring-2 shadow-xs transition-colors ${emailError
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-border focus:border-primary focus:ring-primary/20'
+                      }`}
                   />
+                  {emailError && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{emailError}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 

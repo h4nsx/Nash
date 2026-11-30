@@ -225,7 +225,7 @@ export default function ClientProfilePage() {
                     type="text"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Nguyễn"
+                    placeholder="Họ tên"
                     className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
                   />
                 </div>

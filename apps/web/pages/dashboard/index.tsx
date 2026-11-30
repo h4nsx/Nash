@@ -260,9 +260,23 @@ export default function DashboardOverviewPage() {
               <button
                 onClick={handleToggleAvailability}
                 disabled={togglingAvailability}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-subtle transition-all cursor-pointer"
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                  profile.isAvailable
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-border bg-surface-subtle text-text-secondary hover:bg-border/50'
+                }`}
+                title="Bấm để chuyển trạng thái sẵn sàng nhận việc"
               >
-                {profile.isAvailable ? 'Sẵn sàng nhận việc' : 'Đang tạm dừng'}
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    profile.isAvailable ? 'bg-emerald-500' : 'bg-zinc-400'
+                  }`}
+                />
+                {togglingAvailability
+                  ? 'Đang cập nhật...'
+                  : profile.isAvailable
+                  ? 'Sẵn sàng nhận việc'
+                  : 'Đang tạm dừng'}
               </button>
             )}
 
@@ -377,7 +391,7 @@ export default function DashboardOverviewPage() {
           ) : (
             /* Freelancer KPI 3: Verified Skills */
             <Link
-              href="/dashboard/profile"
+              href="/dashboard/skills"
               className="rounded-xl border border-border bg-surface p-5 shadow-2xs hover:border-brand-300 transition-colors group"
             >
               <div className="flex items-center justify-between">
@@ -452,7 +466,7 @@ export default function DashboardOverviewPage() {
                     </Link>
                   ) : (
                     <Link
-                      href="/dashboard/profile"
+                      href="/dashboard/skills"
                       className="inline-flex items-center gap-1.5 rounded-lg bg-primary hover:bg-primary-hover px-4 py-2 text-xs font-semibold text-white transition-colors"
                     >
                       Kiểm tra năng lực ngay
@@ -475,7 +489,7 @@ export default function DashboardOverviewPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <Link
-                            href={`/dashboard/work`}
+                            href={`/dashboard/work/${contract.id}`}
                             className="text-sm font-bold text-foreground hover:text-primary transition-colors line-clamp-1"
                           >
                             {contract.projectTitle}
@@ -543,7 +557,9 @@ export default function DashboardOverviewPage() {
             ) : (
               <div className="space-y-3">
                 {pendingInvitations.slice(0, 3).map((invitation) => {
-                  const latestDraft = invitation.contractDrafts?.[0];
+                  const latestDraft = invitation.contractDrafts?.length
+                    ? [...invitation.contractDrafts].sort((a, b) => b.versionNumber - a.versionNumber)[0]
+                    : undefined;
 
                   return (
                     <div
@@ -573,7 +589,7 @@ export default function DashboardOverviewPage() {
                           {formatCurrency(latestDraft?.proposedBudget || 0)}
                         </span>
                         <Link
-                          href="/dashboard/matches"
+                          href={`/dashboard/matches?id=${invitation.id}`}
                           className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                         >
                           {isClient ? 'Xem đàm phán →' : 'Đàm phán & Xem →'}
@@ -631,7 +647,7 @@ export default function DashboardOverviewPage() {
                   <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                     Chứng chỉ năng lực ({verifiedSkills.length})
                   </span>
-                  <Link href="/dashboard/profile" className="text-xs font-semibold text-primary hover:underline">
+                  <Link href="/dashboard/skills" className="text-xs font-semibold text-primary hover:underline">
                     Làm bài test
                   </Link>
                 </div>

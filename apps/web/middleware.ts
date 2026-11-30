@@ -40,6 +40,10 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
     }
 
+    if (pathname.startsWith('/dashboard') && role === 'Admin') {
+      return NextResponse.redirect(new URL('/admin', request.url));
+    }
+
     if (pathname.startsWith('/dashboard/client') && role !== 'Client') {
       return NextResponse.redirect(new URL('/dashboard', request.url));
     }

@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Identity;
 
@@ -70,28 +72,60 @@ public class IdentityService : IIdentityService
     public async Task<(bool Success, AuthResponse? AuthResponse, string[] Errors)> LoginAsync(string email, string password)
     {
         var applicationUser = await _userManager.FindByEmailAsync(email);
-
-        if (applicationUser != null && await _userManager.CheckPasswordAsync(applicationUser, password))
+        if (applicationUser == null)
         {
-            var domainUser = _context.DomainUsers.FirstOrDefault(u => u.IdentityId == applicationUser.Id);
+            return (false, null, new[] { "Email hoặc mật khẩu không chính xác." });
+        }
+
+        if (await _userManager.IsLockedOutAsync(applicationUser))
+        {
+            return (false, null, new[] { "Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau 15 phút." });
+        }
+
+        if (await _userManager.CheckPasswordAsync(applicationUser, password))
+        {
+            await _userManager.ResetAccessFailedCountAsync(applicationUser);
+
+            var domainUser = await _context.DomainUsers
+                .Include(u => u.AdminRole)
+                .FirstOrDefaultAsync(u => u.IdentityId == applicationUser.Id);
             if (domainUser == null)
             {
                 return (false, null, new[] { "Không tìm thấy hồ sơ người dùng." });
             }
 
-        var authResponse = new AuthResponse
-        {
-            UserId = domainUser.Id,
-            Email = domainUser.Email,
-            Role = domainUser.Role.ToString(),
-            FirstName = domainUser.FirstName,
-            LastName = domainUser.LastName,
-            Token = _jwtService.GenerateToken(domainUser.Id.ToString(), domainUser.Email, domainUser.FirstName, domainUser.LastName, domainUser.Role)
-        };
+            var adminPermissions = new List<string>();
+            string? adminRoleName = null;
+            if (domainUser.Role == Role.Admin)
+            {
+                if (domainUser.AdminRoleId == null)
+                {
+                    adminRoleName = "SuperAdmin";
+                    adminPermissions = new List<string> { "cms", "crm", "analytics", "users", "settings" };
+                }
+                else if (domainUser.AdminRole != null && domainUser.AdminRole.IsActive)
+                {
+                    adminRoleName = domainUser.AdminRole.Name;
+                    adminPermissions = JsonSerializer.Deserialize<List<string>>(domainUser.AdminRole.PermissionsJson) ?? new List<string>();
+                }
+            }
+
+            var authResponse = new AuthResponse
+            {
+                UserId = domainUser.Id,
+                Email = domainUser.Email,
+                Role = domainUser.Role.ToString(),
+                FirstName = domainUser.FirstName,
+                LastName = domainUser.LastName,
+                AdminRoleName = adminRoleName,
+                AdminPermissions = adminPermissions,
+                Token = _jwtService.GenerateToken(domainUser.Id.ToString(), domainUser.Email, domainUser.FirstName, domainUser.LastName, domainUser.Role)
+            };
 
             return (true, authResponse, Array.Empty<string>());
         }
 
+        await _userManager.AccessFailedAsync(applicationUser);
         return (false, null, new[] { "Email hoặc mật khẩu không chính xác." });
     }
 

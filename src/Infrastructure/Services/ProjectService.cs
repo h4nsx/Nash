@@ -273,6 +273,70 @@ public class ProjectService : IProjectService
         return projects.Select(MapToProjectDto).ToList();
     }
 
+    public async Task<List<AdminProjectDto>> GetAllProjectsForAdminAsync(int? status = null, string? search = null)
+    {
+        var query = _context.Projects
+            .Include(p => p.Client)
+            .Include(p => p.SkillRequirements)
+            .AsQueryable();
+
+        if (status.HasValue && Enum.IsDefined(typeof(ProjectStatus), status.Value))
+        {
+            var statusEnum = (ProjectStatus)status.Value;
+            query = query.Where(p => p.Status == statusEnum);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var q = search.Trim().ToLower();
+            query = query.Where(p =>
+                p.Title.ToLower().Contains(q) ||
+                p.Category.ToLower().Contains(q) ||
+                (p.Client != null && (
+                    p.Client.Email!.ToLower().Contains(q) ||
+                    (p.Client.FirstName + " " + p.Client.LastName).ToLower().Contains(q))));
+        }
+
+        var items = await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
+
+        return items.Select(p => new AdminProjectDto
+        {
+            Id = p.Id,
+            Title = p.Title,
+            Category = p.Category,
+            ClientName = p.Client != null ? $"{p.Client.LastName} {p.Client.FirstName}".Trim() : string.Empty,
+            ClientEmail = p.Client?.Email ?? string.Empty,
+            PricingType = p.PricingType,
+            BudgetMin = p.BudgetMin,
+            BudgetMax = p.BudgetMax,
+            HourlyRateMin = p.HourlyRateMin,
+            HourlyRateMax = p.HourlyRateMax,
+            Status = p.Status,
+            SkillsCount = p.SkillRequirements.Count,
+            CreatedAt = p.CreatedAt
+        }).ToList();
+    }
+
+    public async Task<(bool Success, string[] Errors)> AdminCloseProjectAsync(Guid projectId)
+    {
+        var project = await _context.Projects.FirstOrDefaultAsync(p => p.Id == projectId);
+        if (project == null)
+        {
+            return (false, new[] { "Không tìm thấy dự án." });
+        }
+
+        if (project.Status == ProjectStatus.Completed || project.Status == ProjectStatus.Cancelled)
+        {
+            return (false, new[] { "Dự án đã hoàn thành hoặc đã đóng." });
+        }
+
+        project.Status = ProjectStatus.Cancelled;
+        project.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+
+        return (true, Array.Empty<string>());
+    }
+
     private static ProjectDto MapToProjectDto(Project p)
     {
         return new ProjectDto

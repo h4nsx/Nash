@@ -175,9 +175,7 @@ public class SkillService : ISkillService
             return (false, 0, new[] { "Hết thời gian làm bài." });
         }
 
-        // TODO: In a real app, parse userAnswersJson and score it against SkillTest.TasksJson
-        // For MVP, we mock a random score between 0 and 100
-        var score = new Random().Next(40, 100); 
+        var score = ComputeDeterministicScore(attempt.SkillTest.TasksJson, userAnswersJson);
 
         attempt.UserAnswersJson = userAnswersJson;
         attempt.SubmittedAt = DateTime.UtcNow;
@@ -202,6 +200,43 @@ public class SkillService : ISkillService
         await _context.SaveChangesAsync();
 
         return (true, score, Array.Empty<string>());
+    }
+
+    private static int ComputeDeterministicScore(string tasksJson, string userAnswersJson)
+    {
+        try
+        {
+            using var tasksDoc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(tasksJson) ? "[]" : tasksJson);
+            using var answersDoc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(userAnswersJson) ? "{}" : userAnswersJson);
+
+            if (tasksDoc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return 0;
+
+            var total = tasksDoc.RootElement.GetArrayLength();
+            if (total == 0) return 0;
+
+            var correct = 0;
+            var index = 0;
+            foreach (var item in tasksDoc.RootElement.EnumerateArray())
+            {
+                if (item.TryGetProperty("answer", out var expectedProp) &&
+                    expectedProp.TryGetInt32(out var expectedAnswer) &&
+                    answersDoc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    answersDoc.RootElement.TryGetProperty(index.ToString(), out var userProp) &&
+                    userProp.TryGetInt32(out var userAnswer) &&
+                    userAnswer == expectedAnswer)
+                {
+                    correct++;
+                }
+                index++;
+            }
+
+            return (int)Math.Round((double)correct * 100 / total);
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     public async Task<List<VerifiedSkillDto>> GetVerifiedSkillsAsync(string userId)

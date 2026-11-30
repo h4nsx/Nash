@@ -23,13 +23,25 @@ public class UserService : IUserService
     public async Task<List<UserDto>> GetAllUsersAsync()
     {
         return await _context.DomainUsers
+            .Include(u => u.AdminRole)
+            .Include(u => u.FreelancerProfile)
+            .Include(u => u.ClientProfile)
+            .OrderByDescending(u => u.CreatedAt)
             .Select(u => new UserDto
             {
                 Id = u.Id,
                 Email = u.Email,
                 FirstName = u.FirstName,
                 LastName = u.LastName,
-                Role = u.Role.ToString()
+                Role = u.Role.ToString(),
+                AdminRoleName = u.Role == Role.Admin ? (u.AdminRole != null ? u.AdminRole.Name : "SuperAdmin") : null,
+                ProfileSummary = u.Role == Role.Freelancer && u.FreelancerProfile != null
+                    ? u.FreelancerProfile.Headline
+                    : (u.Role == Role.Client && u.ClientProfile != null ? u.ClientProfile.CompanyName : null),
+                Location = u.Role == Role.Freelancer && u.FreelancerProfile != null
+                    ? u.FreelancerProfile.City
+                    : (u.Role == Role.Client && u.ClientProfile != null ? u.ClientProfile.City : null),
+                CreatedAt = u.CreatedAt
             })
             .ToListAsync();
     }
@@ -62,8 +74,40 @@ public class UserService : IUserService
             return (false, new[] { "Không tìm thấy người dùng." });
         }
 
+        if (await _context.Articles.AnyAsync(a => a.AuthorId == id))
+        {
+            return (false, new[] { "Không thể xóa tài khoản đang là tác giả bài viết CMS." });
+        }
+
+        // Remove dependent records with Restrict foreign keys before removing DomainUser
+        var paymentTxs = await _context.PaymentTransactions
+            .Where(t => t.PayerId == id || t.PayeeId == id)
+            .ToListAsync();
+        if (paymentTxs.Count > 0) _context.PaymentTransactions.RemoveRange(paymentTxs);
+
+        var reviews = await _context.Reviews
+            .Where(r => r.ReviewerId == id || r.RevieweeId == id)
+            .ToListAsync();
+        if (reviews.Count > 0) _context.Reviews.RemoveRange(reviews);
+
+        var contracts = await _context.Contracts
+            .Include(c => c.Project)
+            .Where(c => c.FreelancerId == id || c.Project.ClientId == id)
+            .ToListAsync();
+        if (contracts.Count > 0) _context.Contracts.RemoveRange(contracts);
+
+        var drafts = await _context.ContractDrafts
+            .Where(d => d.CreatedById == id)
+            .ToListAsync();
+        if (drafts.Count > 0) _context.ContractDrafts.RemoveRange(drafts);
+
+        var invitations = await _context.Invitations
+            .Where(i => i.FreelancerId == id || i.SenderId == id)
+            .ToListAsync();
+        if (invitations.Count > 0) _context.Invitations.RemoveRange(invitations);
+
         var identityUser = await _userManager.FindByIdAsync(domainUser.IdentityId);
-        
+
         _context.DomainUsers.Remove(domainUser);
         await _context.SaveChangesAsync();
 

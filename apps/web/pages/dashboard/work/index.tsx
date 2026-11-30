@@ -6,7 +6,6 @@ import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   Briefcase,
-  Calendar,
   CheckCircle2,
   Clock,
   AlertCircle,
@@ -15,10 +14,6 @@ import {
   ChevronDown,
   ChevronUp,
   X,
-  FileCheck2,
-  MessageSquare,
-  Check,
-  RotateCcw,
   FileText,
   Star,
   Pencil,
@@ -107,6 +102,7 @@ export default function WorkContractsPage() {
   const [editMilestoneDueDate, setEditMilestoneDueDate] = useState('');
   const [updatingMilestone, setUpdatingMilestone] = useState(false);
   const [updateMilestoneError, setUpdateMilestoneError] = useState<string | null>(null);
+  const [milestoneToDelete, setMilestoneToDelete] = useState<Milestone | null>(null);
   const [deletingMilestoneId, setDeletingMilestoneId] = useState<string | null>(null);
 
   // Cancel Contract modal state
@@ -129,7 +125,7 @@ export default function WorkContractsPage() {
     projectTitle: string;
     milestoneTitle: string;
     amount: number;
-    currency: string;
+    currency: string
     bankBin: string;
     bankName: string;
     bankAccountNumber: string;
@@ -142,6 +138,7 @@ export default function WorkContractsPage() {
   const [paymentTab, setPaymentTab] = useState<'vietqr' | 'card'>('vietqr');
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const searchInputId = useId();
@@ -243,15 +240,18 @@ export default function WorkContractsPage() {
     setPaymentQrData(null);
     setLoadingQr(true);
     setPaymentSuccess(false);
+    setPaymentError(null);
     setPaymentTab('vietqr');
 
     try {
-      const res = await apiClient<any>(`/payments/milestones/${milestone.id}/qr`);
+      const res = await apiClient<NonNullable<typeof paymentQrData>>(`/payments/milestones/${milestone.id}/qr`);
       if (res.success && res.data) {
         setPaymentQrData(res.data);
+      } else {
+        setPaymentError(res.message || 'Không thể tạo mã VietQR thanh toán.');
       }
     } catch (err: unknown) {
-      alert(err instanceof ApiException ? err.error.message : 'Không thể tạo mã VietQR thanh toán.');
+      setPaymentError(err instanceof ApiException ? err.error.message : 'Không thể tạo mã VietQR thanh toán.');
     } finally {
       setLoadingQr(false);
     }
@@ -263,6 +263,7 @@ export default function WorkContractsPage() {
 
     try {
       setConfirmingPayment(true);
+      setPaymentError(null);
       const res = await apiClient(`/payments/milestones/${payingMilestone.id}/confirm-transfer`, {
         method: 'POST'
       });
@@ -273,9 +274,11 @@ export default function WorkContractsPage() {
           setPayingMilestone(null);
           fetchContracts();
         }, 1500);
+      } else {
+        setPaymentError(res.message || 'Xác nhận thanh toán thất bại.');
       }
     } catch (err: unknown) {
-      alert(err instanceof ApiException ? err.error.message : 'Xác nhận thanh toán thất bại.');
+      setPaymentError(err instanceof ApiException ? err.error.message : 'Xác nhận thanh toán thất bại.');
     } finally {
       setConfirmingPayment(false);
     }
@@ -392,14 +395,17 @@ export default function WorkContractsPage() {
   const handleDeleteMilestone = async (milestoneId: string) => {
     try {
       setDeletingMilestoneId(milestoneId);
+      setError(null);
       const res = await apiClient(`/work/milestones/${milestoneId}`, {
         method: 'DELETE',
       });
       if (res.success) {
+        setMilestoneToDelete(null);
         await fetchContracts();
       }
     } catch (err: unknown) {
-      alert(err instanceof ApiException ? err.error.message : 'Không thể xóa cột mốc.');
+      setMilestoneToDelete(null);
+      setError(err instanceof ApiException ? err.error.message : 'Không thể xóa cột mốc.');
     } finally {
       setDeletingMilestoneId(null);
     }
@@ -603,7 +609,7 @@ export default function WorkContractsPage() {
         {/* Filter & Search Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-surface border border-border">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border">
             <button
               onClick={() => setStatusFilter('all')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
@@ -769,7 +775,7 @@ export default function WorkContractsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
                       <Link
                         href={`/dashboard/work/${contract.id}`}
                         onClick={(e) => e.stopPropagation()}
@@ -968,7 +974,7 @@ export default function WorkContractsPage() {
                                       {milestone.status === 0 && (
                                         <button
                                           type="button"
-                                          onClick={() => handleDeleteMilestone(milestone.id)}
+                                          onClick={() => setMilestoneToDelete(milestone)}
                                           disabled={deletingMilestoneId === milestone.id}
                                           className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-2xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
                                           title="Xóa cột mốc chờ"
@@ -1430,7 +1436,7 @@ export default function WorkContractsPage() {
       {/* Client: Pay Milestone Modal with VietQR and Card Tabs */}
       {payingMilestone && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface shadow-2xl animate-in fade-in zoom-in-95 overflow-hidden">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl animate-in fade-in zoom-in-95">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-5 border-b border-border bg-surface-subtle">
               <div>
@@ -1489,6 +1495,11 @@ export default function WorkContractsPage() {
                 {/* Option 1: VietQR Active Tab */}
                 {paymentTab === 'vietqr' && (
                   <div className="space-y-4">
+                    {paymentError && (
+                      <div className="rounded-lg bg-danger-bg border border-rose-200 p-3 text-xs text-danger">
+                        {paymentError}
+                      </div>
+                    )}
                     {loadingQr ? (
                       <div className="flex h-48 items-center justify-center text-xs text-text-muted">
                         Đang tạo mã VietQR thanh toán...
@@ -1646,6 +1657,48 @@ export default function WorkContractsPage() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Delete Milestone Confirmation Modal */}
+      {milestoneToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-danger" />
+                <h3 className="text-sm font-bold text-foreground">Xác Nhận Xóa Cột Mốc</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMilestoneToDelete(null)}
+                className="rounded-lg p-1 text-text-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-text-secondary leading-relaxed">
+              Bạn có chắc chắn muốn xóa cột mốc{' '}
+              <strong className="text-foreground">{milestoneToDelete.title}</strong>? Ngân sách của cột mốc này sẽ được hoàn trả vào phần ngân sách chưa phân bổ.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setMilestoneToDelete(null)}
+                className="rounded-lg border border-border px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-subtle cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={deletingMilestoneId === milestoneToDelete.id}
+                onClick={() => handleDeleteMilestone(milestoneToDelete.id)}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {deletingMilestoneId === milestoneToDelete.id ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </button>
+            </div>
           </div>
         </div>
       )}

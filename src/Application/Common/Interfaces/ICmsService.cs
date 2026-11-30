@@ -7,23 +7,33 @@ public interface ICmsService
     Task<(bool Success, string[] Errors)> UpdateArticleAsync(Guid id, UpdateArticleDto request);
     Task<(bool Success, string[] Errors)> DeleteArticleAsync(Guid id);
     Task<ArticleDto?> GetArticleBySlugAsync(string slug);
-    Task<List<ArticleSummaryDto>> GetPublicArticlesAsync(); // MVP: Return all published
+    Task<List<ArticleSummaryDto>> GetPublicArticlesAsync(string? category = null);
+    Task<List<ArticleDto>> GetAdminArticlesAsync();
 
-    // Pages
+    // Pages (Docs, Privacy, Terms)
     Task<(bool Success, Guid PageId, string[] Errors)> CreatePageAsync(CreatePageDto request);
     Task<(bool Success, string[] Errors)> UpdatePageAsync(Guid id, UpdatePageDto request);
     Task<(bool Success, string[] Errors)> DeletePageAsync(Guid id);
     Task<PageDto?> GetPageBySlugAsync(string slug);
-    
+    Task<List<PageDto>> GetPublicPagesAsync(string? pageType = null);
+    Task<List<PageDto>> GetAdminPagesAsync();
+
+    // FAQs
+    Task<List<FaqItemDto>> GetPublicFaqsAsync();
+    Task<List<FaqItemDto>> GetAdminFaqsAsync();
+    Task<(bool Success, Guid Id, string[] Errors)> CreateFaqAsync(UpsertFaqDto request);
+    Task<(bool Success, string[] Errors)> UpdateFaqAsync(Guid id, UpsertFaqDto request);
+    Task<(bool Success, string[] Errors)> DeleteFaqAsync(Guid id);
+
     // Sitemap
     Task<string> GenerateSitemapXmlAsync(string baseUrl);
 }
 
-// DTOs
 public class CreateArticleDto
 {
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
+    public string Category { get; set; } = "News";
     public string ContentHtml { get; set; } = string.Empty;
     public string ContentJson { get; set; } = string.Empty;
     public string ThumbnailUrl { get; set; } = string.Empty;
@@ -47,6 +57,7 @@ public class ArticleSummaryDto
     public Guid Id { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
+    public string Category { get; set; } = "News";
     public string ThumbnailUrl { get; set; } = string.Empty;
     public DateTime? PublishedAt { get; set; }
 }
@@ -55,6 +66,7 @@ public class CreatePageDto
 {
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
+    public string PageType { get; set; } = "Docs";
     public string ContentHtml { get; set; } = string.Empty;
     public string ContentJson { get; set; } = string.Empty;
     public bool IsPublished { get; set; }
@@ -68,4 +80,24 @@ public class UpdatePageDto : CreatePageDto { }
 public class PageDto : CreatePageDto
 {
     public Guid Id { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class FaqItemDto
+{
+    public Guid Id { get; set; }
+    public string Question { get; set; } = string.Empty;
+    public string AnswerHtml { get; set; } = string.Empty;
+    public string Category { get; set; } = "Chung";
+    public int SortOrder { get; set; }
+    public bool IsPublished { get; set; }
+}
+
+public class UpsertFaqDto
+{
+    public string Question { get; set; } = string.Empty;
+    public string AnswerHtml { get; set; } = string.Empty;
+    public string Category { get; set; } = "Chung";
+    public int SortOrder { get; set; }
+    public bool IsPublished { get; set; } = true;
 }

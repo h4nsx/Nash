@@ -36,11 +36,18 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
     public DbSet<Notification> Notifications { get; set; } = null!;
     public DbSet<PaymentTransaction> PaymentTransactions { get; set; } = null!;
     
-    // Phase 7: CMS / SEO
+    // Phase 7: CMS / SEO / CRM / Analytics / RBAC
     public DbSet<SystemSetting> SystemSettings { get; set; } = null!;
     public DbSet<Article> Articles { get; set; } = null!;
     public DbSet<Page> Pages { get; set; } = null!;
     public DbSet<MediaAsset> MediaAssets { get; set; } = null!;
+    public DbSet<AdminRole> AdminRoles { get; set; } = null!;
+    public DbSet<FaqItem> FaqItems { get; set; } = null!;
+    public DbSet<ContactTopic> ContactTopics { get; set; } = null!;
+    public DbSet<CcEmailContact> CcEmailContacts { get; set; } = null!;
+    public DbSet<ContactInquiry> ContactInquiries { get; set; } = null!;
+    public DbSet<EmailTemplate> EmailTemplates { get; set; } = null!;
+    public DbSet<TrafficLog> TrafficLogs { get; set; } = null!;
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -348,6 +355,63 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
         {
             entity.ToTable("MediaAssets");
             entity.HasKey(e => e.Id);
+        });
+
+        modelBuilder.Entity<AdminRole>(entity =>
+        {
+            entity.ToTable("AdminRoles");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.HasOne(u => u.AdminRole)
+                  .WithMany(r => r.Users)
+                  .HasForeignKey(u => u.AdminRoleId)
+                  .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<FaqItem>(entity =>
+        {
+            entity.ToTable("FaqItems");
+            entity.HasKey(e => e.Id);
+        });
+
+        modelBuilder.Entity<ContactTopic>(entity =>
+        {
+            entity.ToTable("ContactTopics");
+            entity.HasKey(e => e.Id);
+        });
+
+        modelBuilder.Entity<CcEmailContact>(entity =>
+        {
+            entity.ToTable("CcEmailContacts");
+            entity.HasKey(e => e.Id);
+        });
+
+        modelBuilder.Entity<ContactInquiry>(entity =>
+        {
+            entity.ToTable("ContactInquiries");
+            entity.HasKey(e => e.Id);
+            entity.HasOne(e => e.Topic)
+                  .WithMany(t => t.Inquiries)
+                  .HasForeignKey(e => e.TopicId)
+                  .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<EmailTemplate>(entity =>
+        {
+            entity.ToTable("EmailTemplates");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.Key).IsUnique();
+        });
+
+        modelBuilder.Entity<TrafficLog>(entity =>
+        {
+            entity.ToTable("TrafficLogs");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.CreatedAt);
         });
 
         // Seed Vietnamese Data
