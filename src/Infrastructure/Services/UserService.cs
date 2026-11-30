@@ -134,6 +134,7 @@ public class UserService : IUserService
                 .ThenInclude(fp => fp!.Languages)
             .Include(u => u.VerifiedSkills)
                 .ThenInclude(vs => vs.Skill)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Id == Guid.Parse(userId));
 
         if (user == null || user.Role != Role.Freelancer)
@@ -235,6 +236,7 @@ public class UserService : IUserService
                 .ThenInclude(fp => fp!.Certifications)
             .Include(u => u.FreelancerProfile)
                 .ThenInclude(fp => fp!.Languages)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Id == Guid.Parse(userId));
 
         if (user == null || user.Role != Role.Freelancer)
@@ -379,6 +381,7 @@ public class UserService : IUserService
             .Include(u => u.ContractsAsFreelancer)
             .Include(u => u.ReviewsReceived)
                 .ThenInclude(r => r.Reviewer)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Id == freelancerId && u.Role == Role.Freelancer);
 
         if (user == null) return null;
@@ -489,24 +492,24 @@ public class UserService : IUserService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var searchLower = search.Trim().ToLower();
+            var pattern = $"%{search.Trim()}%";
             query = query.Where(u =>
-                u.FirstName.ToLower().Contains(searchLower) ||
-                u.LastName.ToLower().Contains(searchLower) ||
+                EF.Functions.ILike(u.FirstName, pattern) ||
+                EF.Functions.ILike(u.LastName, pattern) ||
                 (u.FreelancerProfile != null && (
-                    u.FreelancerProfile.Headline.ToLower().Contains(searchLower) ||
-                    u.FreelancerProfile.Bio.ToLower().Contains(searchLower)
+                    EF.Functions.ILike(u.FreelancerProfile.Headline, pattern) ||
+                    EF.Functions.ILike(u.FreelancerProfile.Bio, pattern)
                 )) ||
-                u.VerifiedSkills.Any(vs => vs.Skill.Name.ToLower().Contains(searchLower)));
+                u.VerifiedSkills.Any(vs => EF.Functions.ILike(vs.Skill.Name, pattern)));
         }
 
         if (!string.IsNullOrWhiteSpace(skill) && skill != "all")
         {
-            var skillLower = skill.Trim().ToLower();
-            query = query.Where(u => u.VerifiedSkills.Any(vs => vs.Skill.Name.ToLower() == skillLower));
+            var skillPattern = skill.Trim();
+            query = query.Where(u => u.VerifiedSkills.Any(vs => EF.Functions.ILike(vs.Skill.Name, skillPattern)));
         }
 
-        var users = await query.ToListAsync();
+        var users = await query.AsNoTracking().AsSplitQuery().Take(100).ToListAsync();
 
         return users.Select(u => new PublicFreelancerDto
         {

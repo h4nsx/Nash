@@ -26,6 +26,21 @@ export class ApiException extends Error {
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
+const inflightGet = new Map<string, Promise<ApiResponse<unknown>>>();
+const swrMemoryCache = new Map<string, { data: ApiResponse<unknown>; fetchedAt: number }>();
+
+export function invalidateApiCache(prefix?: string): void {
+  if (!prefix) {
+    swrMemoryCache.clear();
+    return;
+  }
+  for (const key of swrMemoryCache.keys()) {
+    if (key.startsWith(prefix)) {
+      swrMemoryCache.delete(key);
+    }
+  }
+}
+
 function getClientToken(): string | null {
   if (typeof window === 'undefined') return null;
   const fromStorage = localStorage.getItem('nash_token');
@@ -85,11 +100,76 @@ export async function apiClient<T>(
     throw new ApiException(errorData);
   }
 
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    const resourcePrefix = '/' + endpoint.replace(/^\/+/, '').split('/')[0].split('?')[0];
+    invalidateApiCache(resourcePrefix);
+  }
+
   if (response.status === 204) {
     return { success: true } as ApiResponse<T>;
   }
 
   return response.json();
+}
+
+export async function apiGetCached<T>(
+  endpoint: string,
+  ttlMs = 30_000,
+  options: { staleWhileRevalidate?: boolean; persistPublic?: boolean } = {}
+): Promise<ApiResponse<T>> {
+  const now = Date.now();
+  let cached = swrMemoryCache.get(endpoint) as { data: ApiResponse<T>; fetchedAt: number } | undefined;
+
+  if (!cached && options.persistPublic && typeof window !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(`nash_swr:${endpoint}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { data: ApiResponse<T>; fetchedAt: number };
+        swrMemoryCache.set(endpoint, parsed as { data: ApiResponse<unknown>; fetchedAt: number });
+        cached = parsed;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  if (cached && now - cached.fetchedAt < ttlMs) {
+    return cached.data;
+  }
+
+  const existing = inflightGet.get(endpoint);
+  const fetchPromise =
+    existing ??
+    apiClient<T>(endpoint)
+      .then((res) => {
+        if (res.success) {
+          const entry = { data: res, fetchedAt: Date.now() };
+          swrMemoryCache.set(endpoint, entry as { data: ApiResponse<unknown>; fetchedAt: number });
+          if (options.persistPublic && typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem(`nash_swr:${endpoint}`, JSON.stringify(entry));
+            } catch {
+              // Ignore quota errors
+            }
+          }
+        }
+        return res;
+      })
+      .finally(() => {
+        inflightGet.delete(endpoint);
+      });
+
+  if (!existing) {
+    inflightGet.set(endpoint, fetchPromise as Promise<ApiResponse<unknown>>);
+  }
+
+  if (cached && options.staleWhileRevalidate) {
+    void fetchPromise.catch(() => {});
+    return cached.data;
+  }
+
+  return fetchPromise as Promise<ApiResponse<T>>;
 }
 
 export async function apiUploadFile<T>(

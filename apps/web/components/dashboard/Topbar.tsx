@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, FormEvent } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { apiClient } from '@/lib/api/client';
+import { apiClient, apiGetCached } from '@/lib/api/client';
 import { Bell, Search, Check, ExternalLink, Menu } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -31,7 +31,9 @@ export function Topbar({ onToggleMobileMenu }: TopbarProps) {
     if (!user) return;
     try {
       setLoadingNotifications(true);
-      const res = await apiClient<NotificationItem[]>('/notifications');
+      const res = await apiGetCached<NotificationItem[]>('/notifications', 30_000, {
+        staleWhileRevalidate: true,
+      });
       if (res.success && res.data) {
         setNotifications(res.data);
       }

@@ -288,16 +288,16 @@ public class ProjectService : IProjectService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var q = search.Trim().ToLower();
+            var pattern = $"%{search.Trim()}%";
             query = query.Where(p =>
-                p.Title.ToLower().Contains(q) ||
-                p.Category.ToLower().Contains(q) ||
+                EF.Functions.ILike(p.Title, pattern) ||
+                EF.Functions.ILike(p.Category, pattern) ||
                 (p.Client != null && (
-                    p.Client.Email!.ToLower().Contains(q) ||
-                    (p.Client.FirstName + " " + p.Client.LastName).ToLower().Contains(q))));
+                    EF.Functions.ILike(p.Client.Email!, pattern) ||
+                    EF.Functions.ILike(p.Client.FirstName + " " + p.Client.LastName, pattern))));
         }
 
-        var items = await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(p => p.CreatedAt).Take(200).ToListAsync();
 
         return items.Select(p => new AdminProjectDto
         {

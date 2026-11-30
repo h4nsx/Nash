@@ -10,24 +10,32 @@ namespace Infrastructure.Services;
 public class SkillService : ISkillService
 {
     private readonly AppDbContext _context;
+    private readonly ICacheService _cache;
 
-    public SkillService(AppDbContext context)
+    public SkillService(AppDbContext context, ICacheService cache)
     {
         _context = context;
+        _cache = cache;
     }
 
-    public async Task<List<SkillDto>> GetActiveSkillsAsync()
+    public Task<List<SkillDto>> GetActiveSkillsAsync()
     {
-        return await _context.Skills
-            .Where(s => s.IsActive)
-            .Select(s => new SkillDto
-            {
-                Id = s.Id,
-                Name = s.Name,
-                Description = s.Description,
-                IsActive = s.IsActive
-            })
-            .ToListAsync();
+        return _cache.GetOrCreateAsync(
+            "skills:active",
+            "skills",
+            TimeSpan.FromMinutes(10),
+            size: 2,
+            ct => _context.Skills
+                .AsNoTracking()
+                .Where(s => s.IsActive)
+                .Select(s => new SkillDto
+                {
+                    Id = s.Id,
+                    Name = s.Name,
+                    Description = s.Description,
+                    IsActive = s.IsActive
+                })
+                .ToListAsync(ct));
     }
 
     public async Task<List<SkillDto>> GetAllSkillsAsync()
@@ -59,6 +67,7 @@ public class SkillService : ISkillService
 
         _context.Skills.Add(skill);
         await _context.SaveChangesAsync();
+        _cache.InvalidateGroup("skills");
 
         return (true, skill.Id, Array.Empty<string>());
     }
@@ -81,6 +90,7 @@ public class SkillService : ISkillService
         skill.IsActive = request.IsActive;
 
         await _context.SaveChangesAsync();
+        _cache.InvalidateGroup("skills");
         return (true, Array.Empty<string>());
     }
 
@@ -96,6 +106,7 @@ public class SkillService : ISkillService
         // In MVP, we just rely on EF Core Cascade Delete or we can manually check. Let's just delete for now.
         _context.Skills.Remove(skill);
         await _context.SaveChangesAsync();
+        _cache.InvalidateGroup("skills");
 
         return (true, Array.Empty<string>());
     }
@@ -254,35 +265,46 @@ public class SkillService : ISkillService
             .ToListAsync();
     }
 
-    public async Task<List<SkillCategoryOverviewDto>> GetSkillCategoriesOverviewAsync()
+    public Task<List<SkillCategoryOverviewDto>> GetSkillCategoriesOverviewAsync()
     {
-        var skills = await _context.Skills
-            .Include(s => s.Tests)
-            .Where(s => s.IsActive)
-            .OrderBy(s => s.Name)
-            .ToListAsync();
+        return _cache.GetOrCreateAsync(
+            "skills:categories-overview",
+            "skills",
+            TimeSpan.FromMinutes(10),
+            size: 2,
+            async ct =>
+            {
+                var skills = await _context.Skills
+                    .AsNoTracking()
+                    .Include(s => s.Tests)
+                    .Where(s => s.IsActive)
+                    .OrderBy(s => s.Name)
+                    .ToListAsync(ct);
 
-        var verifiedCounts = await _context.VerifiedSkills
-            .Where(vs => vs.Status == VerifiedSkillStatus.Verified)
-            .GroupBy(vs => vs.SkillId)
-            .Select(g => new { SkillId = g.Key, Count = g.Select(x => x.UserId).Distinct().Count() })
-            .ToDictionaryAsync(x => x.SkillId, x => x.Count);
+                var verifiedCounts = await _context.VerifiedSkills
+                    .AsNoTracking()
+                    .Where(vs => vs.Status == VerifiedSkillStatus.Verified)
+                    .GroupBy(vs => vs.SkillId)
+                    .Select(g => new { SkillId = g.Key, Count = g.Select(x => x.UserId).Distinct().Count() })
+                    .ToDictionaryAsync(x => x.SkillId, x => x.Count, ct);
 
-        var projectCounts = await _context.ProjectSkillRequirements
-            .Include(psr => psr.Project)
-            .Where(psr => psr.Project.Status == ProjectStatus.Published || psr.Project.Status == ProjectStatus.InProgress)
-            .GroupBy(psr => psr.SkillId)
-            .Select(g => new { SkillId = g.Key, Count = g.Select(x => x.ProjectId).Distinct().Count() })
-            .ToDictionaryAsync(x => x.SkillId, x => x.Count);
+                var projectCounts = await _context.ProjectSkillRequirements
+                    .AsNoTracking()
+                    .Include(psr => psr.Project)
+                    .Where(psr => psr.Project.Status == ProjectStatus.Published || psr.Project.Status == ProjectStatus.InProgress)
+                    .GroupBy(psr => psr.SkillId)
+                    .Select(g => new { SkillId = g.Key, Count = g.Select(x => x.ProjectId).Distinct().Count() })
+                    .ToDictionaryAsync(x => x.SkillId, x => x.Count, ct);
 
-        return skills.Select(s => new SkillCategoryOverviewDto
-        {
-            Id = s.Id,
-            Name = s.Name,
-            Description = s.Description,
-            HasTest = s.Tests.Any(),
-            VerifiedFreelancersCount = verifiedCounts.TryGetValue(s.Id, out var vc) ? vc : 0,
-            ActiveProjectsCount = projectCounts.TryGetValue(s.Id, out var pc) ? pc : 0
-        }).ToList();
+                return skills.Select(s => new SkillCategoryOverviewDto
+                {
+                    Id = s.Id,
+                    Name = s.Name,
+                    Description = s.Description,
+                    HasTest = s.Tests.Any(),
+                    VerifiedFreelancersCount = verifiedCounts.TryGetValue(s.Id, out var vc) ? vc : 0,
+                    ActiveProjectsCount = projectCounts.TryGetValue(s.Id, out var pc) ? pc : 0
+                }).ToList();
+            });
     }
 }

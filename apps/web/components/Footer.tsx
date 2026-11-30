@@ -1,18 +1,9 @@
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { apiClient } from '@/lib/api/client';
+import { usePublicSettings } from '@/lib/PublicSettingsContext';
 import { Mail, Phone, MapPin, ShieldCheck } from 'lucide-react';
 
 export function Footer() {
-  const [info, setInfo] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    apiClient<Record<string, string>>('/settings/public')
-      .then((res) => {
-        if (res.success && res.data) setInfo(res.data);
-      })
-      .catch(() => {});
-  }, []);
+  const info = usePublicSettings();
 
   const brandName = info['Footer:CompanyName'] || 'NASH';
   const brandDesc =

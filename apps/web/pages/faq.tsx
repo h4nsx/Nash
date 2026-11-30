@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import type { GetStaticProps } from 'next';
 import Head from 'next/head';
-import { apiClient } from '@/lib/api/client';
+import { apiGetCached } from '@/lib/api/client';
 
 interface FaqItem {
   id: string;
@@ -9,18 +10,67 @@ interface FaqItem {
   category: string;
 }
 
-export default function FaqPage() {
-  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+export const getStaticProps: GetStaticProps<{ initialFaqs: FaqItem[] }> = async () => {
+  try {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+    const res = await fetch(`${apiBase}/cms/faqs`);
+    if (res.ok) {
+      const json = (await res.json()) as { success?: boolean; data?: FaqItem[] };
+      if (json.success && json.data) {
+        return { props: { initialFaqs: json.data }, revalidate: 300 };
+      }
+    }
+  } catch {
+    // Fallback to empty array if API is unreachable during build
+  }
+  return { props: { initialFaqs: [] }, revalidate: 60 };
+};
+
+export default function FaqPage({ initialFaqs }: { initialFaqs: FaqItem[] }) {
+  const [faqs, setFaqs] = useState<FaqItem[]>(initialFaqs);
 
   useEffect(() => {
-    apiClient<FaqItem[]>('/cms/faqs').then((res) => {
-      if (res.success && res.data) setFaqs(res.data);
-    }).catch(() => {});
+    apiGetCached<FaqItem[]>('/cms/faqs', 300_000, {
+      staleWhileRevalidate: true,
+      persistPublic: true,
+    })
+      .then((res) => {
+        if (res.success && res.data) setFaqs(res.data);
+      })
+      .catch(() => {});
   }, []);
+
+  const faqJsonLd =
+    faqs.length > 0
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: faqs.map((f) => ({
+            '@type': 'Question',
+            name: f.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: f.answerHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+            },
+          })),
+        }
+      : null;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 space-y-6">
-      <Head><title>Câu hỏi thường gặp (FAQ) | NASH</title></Head>
+      <Head>
+        <title>Câu hỏi thường gặp (FAQ) | NASH</title>
+        <meta
+          name="description"
+          content="Giải đáp các câu hỏi thường gặp về quy trình kiểm định kỹ năng, Smart Match, hợp đồng và thanh toán trên NASH."
+        />
+        {faqJsonLd && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+          />
+        )}
+      </Head>
       <div>
         <h1 className="text-3xl font-bold">Câu hỏi thường gặp (FAQ)</h1>
         <p className="mt-2 text-sm text-text-secondary">Giải đáp thắc mắc phổ biến về nền tảng NASH.</p>
@@ -40,4 +90,3 @@ export default function FaqPage() {
     </div>
   );
 }
-

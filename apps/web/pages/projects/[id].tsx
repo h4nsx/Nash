@@ -184,7 +184,7 @@ export default function PublicProjectDetailPage() {
             {/* Header Card */}
             <div className="rounded-2xl border border-border bg-surface p-5 sm:p-8 shadow-2xs space-y-5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-1 text-[11px] font-bold text-primary">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold leading-tight text-primary whitespace-nowrap">
                   <Sparkles className="h-3.5 w-3.5" />
                   {project.category || 'Công nghệ thông tin'}
                 </span>

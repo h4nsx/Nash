@@ -3,6 +3,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace Api.Controllers;
 
@@ -12,14 +13,18 @@ public class SettingsController : ControllerBase
 {
     private readonly ISystemSettingsService _settingsService;
     private readonly IEmailService _emailService;
+    private readonly IOutputCacheStore? _outputCache;
 
-    public SettingsController(ISystemSettingsService settingsService, IEmailService emailService)
+    public SettingsController(ISystemSettingsService settingsService, IEmailService emailService, IOutputCacheStore? outputCache = null)
     {
         _settingsService = settingsService;
         _emailService = emailService;
+        _outputCache = outputCache;
     }
 
     [HttpGet]
+    [OutputCache(PolicyName = "PublicSettings")]
+    [ResponseCache(Duration = 900, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<Dictionary<string, string>>>> GetSettings()
     {
         var settings = await _settingsService.GetPublicSettingsAsync();
@@ -27,6 +32,8 @@ public class SettingsController : ControllerBase
     }
 
     [HttpGet("public")]
+    [OutputCache(PolicyName = "PublicSettings")]
+    [ResponseCache(Duration = 900, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<Dictionary<string, string>>>> GetPublicSettings()
     {
         var settings = await _settingsService.GetPublicSettingsAsync();
@@ -54,6 +61,7 @@ public class SettingsController : ControllerBase
             return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "UPDATE_SETTING_FAILED", Message = errors.FirstOrDefault() ?? "Cập nhật cài đặt thất bại." });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("settings", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật cài đặt thành công." }));
     }
 
@@ -68,6 +76,7 @@ public class SettingsController : ControllerBase
             return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "UPDATE_SETTINGS_FAILED", Message = errors.FirstOrDefault() ?? "Cập nhật cài đặt thất bại." });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("settings", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Đã lưu toàn bộ cấu hình hệ thống." }));
     }
 

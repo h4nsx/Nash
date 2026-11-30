@@ -27,6 +27,20 @@ public static class DatabaseSeeder
             if (!await context.Database.CanConnectAsync())
                 return;
 
+            // Prune TrafficLogs older than 90 days to prevent unbounded table growth
+            var retentionCutoff = DateTime.UtcNow.AddDays(-90);
+            await context.TrafficLogs
+                .Where(t => t.CreatedAt < retentionCutoff)
+                .ExecuteDeleteAsync();
+
+            // Fast-path: if core seed data already exists, skip redundant startup checks
+            if (await context.Users.AsNoTracking().AnyAsync() &&
+                await context.SystemSettings.AsNoTracking().AnyAsync() &&
+                await context.Projects.AsNoTracking().AnyAsync())
+            {
+                return;
+            }
+
             var defaultPassword = configuration["AdminSeed:Password"] ?? "admin123";
             var adminEmail = configuration["AdminSeed:Email"] ?? "admin@gmail.com";
 

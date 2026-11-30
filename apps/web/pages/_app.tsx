@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { AppProps } from 'next/app';
 import Head from 'next/head';
 import Script from 'next/script';
@@ -7,11 +7,12 @@ import '@/styles/globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { AuthProvider } from '@/lib/auth/AuthContext';
+import { PublicSettingsProvider, usePublicSettings } from '@/lib/PublicSettingsContext';
 import { apiClient } from '@/lib/api/client';
 
-export default function App({ Component, pageProps }: AppProps) {
+function AppShell({ Component, pageProps }: AppProps) {
   const router = useRouter();
-  const [publicSettings, setPublicSettings] = useState<Record<string, string>>({});
+  const publicSettings = usePublicSettings();
 
   // Do not show Navbar/Footer on Auth, Admin, or Dashboard pages
   const isAuthPage = router.pathname.startsWith('/login') || router.pathname.startsWith('/register');
@@ -20,16 +21,18 @@ export default function App({ Component, pageProps }: AppProps) {
   const hideLayout = isAuthPage || isAdminPage || isDashboardPage;
 
   useEffect(() => {
-    apiClient<Record<string, string>>('/settings/public')
-      .then((res) => {
-        if (res.success && res.data) setPublicSettings(res.data);
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
     if (isAdminPage) return;
     if (typeof window !== 'undefined' && sessionStorage.getItem('nash_geoip_tracked')) return;
+
+    const sendAnalytics = () => {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('nash_geoip_tracked', '1');
+      }
+      apiClient('/analytics/track', {
+        method: 'POST',
+        body: JSON.stringify({ path: router.asPath, source: detectTrafficSource() }),
+      }).catch(() => {});
+    };
 
     const detectTrafficSource = (): string => {
       const params = new URLSearchParams(window.location.search);
@@ -66,14 +69,13 @@ export default function App({ Component, pageProps }: AppProps) {
       return 'Direct';
     };
 
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('nash_geoip_tracked', '1');
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const idleId = window.requestIdleCallback(sendAnalytics, { timeout: 2000 });
+      return () => window.cancelIdleCallback(idleId);
     }
 
-    apiClient('/analytics/track', {
-      method: 'POST',
-      body: JSON.stringify({ path: router.asPath, source: detectTrafficSource() }),
-    }).catch(() => {});
+    const timerId = setTimeout(sendAnalytics, 1500);
+    return () => clearTimeout(timerId);
   }, [router.asPath, isAdminPage]);
 
   const faviconUrl = publicSettings['Branding:FaviconUrl'];
@@ -82,16 +84,33 @@ export default function App({ Component, pageProps }: AppProps) {
   const gaId = publicSettings['Seo:GoogleAnalyticsId'];
   const gscCode = publicSettings['Seo:GoogleSiteVerification'];
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://nash.norva.id.vn';
+  const canonicalPath = router.asPath.split('?')[0].split('#')[0];
+  const canonicalUrl = `${siteUrl}${canonicalPath === '/' ? '' : canonicalPath}`;
+
   return (
     <AuthProvider>
       <Head>
         <title>{defaultTitle}</title>
         <meta name="description" content={defaultDesc} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="NASH" />
+        <meta property="og:locale" content="vi_VN" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={defaultTitle} />
+        <meta property="og:description" content={defaultDesc} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={defaultTitle} />
+        <meta name="twitter:description" content={defaultDesc} />
         {publicSettings['Seo:DefaultKeywords'] && (
           <meta name="keywords" content={publicSettings['Seo:DefaultKeywords']} />
         )}
         {publicSettings['Seo:OgImageUrl'] && (
-          <meta property="og:image" content={publicSettings['Seo:OgImageUrl']} />
+          <>
+            <meta property="og:image" content={publicSettings['Seo:OgImageUrl']} />
+            <meta name="twitter:image" content={publicSettings['Seo:OgImageUrl']} />
+          </>
         )}
         {gscCode && <meta name="google-site-verification" content={gscCode} />}
         {faviconUrl && <link rel="icon" href={faviconUrl} />}
@@ -112,5 +131,13 @@ export default function App({ Component, pageProps }: AppProps) {
         {!hideLayout && <Footer />}
       </div>
     </AuthProvider>
+  );
+}
+
+export default function App(props: AppProps) {
+  return (
+    <PublicSettingsProvider>
+      <AppShell {...props} />
+    </PublicSettingsProvider>
   );
 }

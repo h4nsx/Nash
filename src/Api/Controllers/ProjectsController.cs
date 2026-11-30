@@ -4,6 +4,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace Api.Controllers;
 
@@ -12,10 +13,12 @@ namespace Api.Controllers;
 public class ProjectsController : ControllerBase
 {
     private readonly IProjectService _projectService;
+    private readonly IOutputCacheStore? _outputCache;
 
-    public ProjectsController(IProjectService projectService)
+    public ProjectsController(IProjectService projectService, IOutputCacheStore? outputCache = null)
     {
         _projectService = projectService;
+        _outputCache = outputCache;
     }
 
     [Authorize(Roles = "Client")]
@@ -190,6 +193,8 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpGet]
+    [OutputCache(PolicyName = "PublicCatalog")]
+    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<List<ProjectDto>>>> GetPublishedProjects()
     {
         var projects = await _projectService.GetPublishedProjectsAsync();
@@ -197,6 +202,8 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpGet("{projectId}")]
+    [OutputCache(PolicyName = "PublicCatalog")]
+    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> GetProjectById(Guid projectId)
     {
         var project = await _projectService.GetProjectByIdAsync(projectId);
