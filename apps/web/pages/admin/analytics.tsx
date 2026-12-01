@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { AdminLayout } from '@/components/admin/AdminLayout';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { apiClient } from '@/lib/api/client';
 import { Activity, Globe, Trash2, Plus, Loader2, RefreshCw } from 'lucide-react';
 
@@ -148,9 +148,7 @@ export default function AdminAnalyticsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {(data?.logs || [])
-                      .slice((logsPage - 1) * LOGS_PAGE_SIZE, logsPage * LOGS_PAGE_SIZE)
-                      .map((l) => (
+                    {paginateItems(data?.logs || [], logsPage, LOGS_PAGE_SIZE).map((l) => (
                       <tr key={l.id}>
                         <td className="px-3 py-2">
                           <div className="font-mono font-semibold">{l.ipAddress}</div>

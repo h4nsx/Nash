@@ -1,6 +1,7 @@
 import { useState, useId } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { apiClient, ApiException } from '@/lib/api/client';
 import { ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
@@ -10,7 +11,6 @@ export default function ForgotPasswordPage() {
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [mockResetToken, setMockResetToken] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,24 +30,21 @@ export default function ForgotPasswordPage() {
     setErrorMessage('');
 
     try {
-      const res = await fetch('/api/v1/auth/forgot-password', {
+      await apiClient('/auth/forgot-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: emailTrimmed }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || 'Có lỗi xảy ra khi gửi yêu cầu.');
-      }
-
       setStatus('success');
-      if (data.data?.resetToken) {
-        setMockResetToken(data.data.resetToken);
-      }
     } catch (err: unknown) {
       setStatus('error');
-      setErrorMessage(err instanceof Error ? err.message : 'Đã có lỗi xảy ra.');
+      setErrorMessage(
+        err instanceof ApiException
+          ? err.error.message
+          : err instanceof Error
+          ? err.message
+          : 'Đã có lỗi xảy ra.'
+      );
     } finally {
       setLoading(false);
     }
@@ -84,21 +81,6 @@ export default function ForgotPasswordPage() {
                   </p>
                 </div>
               </div>
-
-              {mockResetToken && (
-                <div className="p-3 bg-surface-subtle border border-border rounded-lg text-xs space-y-1">
-                  <p className="font-medium text-text-secondary">Mã xác nhận bảo mật (Dev Mode):</p>
-                  <code className="block bg-surface p-2 rounded border border-border font-mono break-all text-primary font-bold">
-                    {mockResetToken}
-                  </code>
-                  <Link
-                    href={`/reset-password?email=${encodeURIComponent(email)}&token=${encodeURIComponent(mockResetToken)}`}
-                    className="inline-block mt-2 font-semibold text-primary hover:underline"
-                  >
-                    Bấm vào đây để đặt lại mật khẩu ngay →
-                  </Link>
-                </div>
-              )}
 
               <div className="pt-4 border-t border-border">
                 <Link

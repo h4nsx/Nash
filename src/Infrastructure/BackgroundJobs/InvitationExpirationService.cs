@@ -50,9 +50,10 @@ public class InvitationExpirationService : BackgroundService
         var now = DateTime.UtcNow;
 
         var expiredInvitations = await context.Invitations
-            .Where(i => i.ExpiresAt < now && 
-                        (i.Status == InvitationStatus.Draft || 
-                         i.Status == InvitationStatus.Sent || 
+            .Where(i => i.ExpiresAt <= now &&
+                        (i.Status == InvitationStatus.Draft ||
+                         i.Status == InvitationStatus.Sent ||
+                         i.Status == InvitationStatus.Viewed ||
                          i.Status == InvitationStatus.Countered))
             .ToListAsync(stoppingToken);
 

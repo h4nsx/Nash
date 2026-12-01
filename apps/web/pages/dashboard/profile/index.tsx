@@ -183,9 +183,15 @@ export default function ProfileViewPage() {
                   <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
                     {user?.lastName} {user?.firstName}
                   </h1>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap shrink-0">
-                    <CheckCircle2 className="h-3 w-3 shrink-0" /> Đã xác thực KYC
-                  </span>
+                  {(profile?.skills?.length ?? 0) > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 whitespace-nowrap shrink-0">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" /> Đã xác thực {profile?.skills?.length} kỹ năng
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 whitespace-nowrap shrink-0">
+                      Chưa xác thực kỹ năng
+                    </span>
+                  )}
                 </div>
 
                 <p className="text-xs font-semibold text-primary leading-relaxed">

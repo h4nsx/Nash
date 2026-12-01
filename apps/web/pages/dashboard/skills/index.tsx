@@ -19,6 +19,8 @@ interface Skill {
   name: string;
   description: string;
   isActive: boolean;
+  timeLimitMinutes?: number | null;
+  passingScore?: number | null;
 }
 
 interface VerifiedSkill {
@@ -40,6 +42,8 @@ interface SkillTestAttempt {
   skillTestId: string;
   title: string;
   timeLimitMinutes: number;
+  passingScore?: number;
+  remainingSeconds?: number;
   tasksJson: string;
   startedAt: string;
 }
@@ -55,7 +59,7 @@ export default function SkillsTestingPage() {
   const [parsedQuestions, setParsedQuestions] = useState<TestQuestion[]>([]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submittingTest, setSubmittingTest] = useState(false);
-  const [testResult, setTestResult] = useState<{ score: number; passed: boolean } | null>(null);
+  const [testResult, setTestResult] = useState<{ score: number; passed: boolean; passingScore?: number } | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [confirmCancelTest, setConfirmCancelTest] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
@@ -119,7 +123,7 @@ export default function SkillsTestingPage() {
       if (res.success && res.data) {
         const attempt = res.data;
         setActiveAttempt(attempt);
-        setTimeLeft((attempt.timeLimitMinutes || 15) * 60);
+        setTimeLeft(attempt.remainingSeconds ?? (attempt.timeLimitMinutes || 15) * 60);
 
         try {
           const questions = JSON.parse(attempt.tasksJson || '[]');
@@ -144,6 +148,18 @@ export default function SkillsTestingPage() {
     }
   };
 
+  const handleAbandonTest = async () => {
+    if (activeAttempt) {
+      try {
+        await apiClient(`/skills/attempts/${activeAttempt.attemptId}/abandon`, { method: 'POST' });
+      } catch {
+        // Best-effort server abandon
+      }
+    }
+    setConfirmCancelTest(false);
+    setActiveAttempt(null);
+  };
+
   const handleSelectOption = (questionIdx: number, optionIdx: number) => {
     setSelectedAnswers((prev) => ({
       ...prev,
@@ -159,7 +175,7 @@ export default function SkillsTestingPage() {
       setTestError(null);
       const userAnswersJson = JSON.stringify(selectedAnswers);
 
-      const res = await apiClient<{ score: number; passed: boolean }>(
+      const res = await apiClient<{ score: number; passed: boolean; passingScore?: number }>(
         `/skills/test/${activeAttempt.attemptId}/submit`,
         {
           method: 'POST',
@@ -284,7 +300,7 @@ export default function SkillsTestingPage() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-foreground">Danh Mục Bài Thi Kỹ Năng Sẵn Sàng</h2>
-              <p className="text-2xs text-text-muted">Làm bài kiểm tra trắc nghiệm lý thuyết & tình huống (15 phút).</p>
+              <p className="text-2xs text-text-muted">Làm bài kiểm tra trắc nghiệm lý thuyết & tình huống theo thời gian và ngưỡng đạt của từng kỹ năng.</p>
             </div>
           </div>
 
@@ -310,7 +326,7 @@ export default function SkillsTestingPage() {
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-2 py-0.5 text-3xs font-medium text-text-muted border border-border">
-                            <Clock className="h-3 w-3" /> 15 phút
+                            <Clock className="h-3 w-3" /> {skill.timeLimitMinutes ?? 15} phút
                           </span>
                         )}
                       </div>
@@ -320,7 +336,7 @@ export default function SkillsTestingPage() {
                     </div>
 
                     <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                      <span className="text-2xs text-text-muted">Điểm đạt: 80% trở lên</span>
+                      <span className="text-2xs text-text-muted">Điểm đạt: {skill.passingScore ?? 80}% trở lên</span>
                       <button
                         onClick={() => handleStartTest(skill.id)}
                         disabled={submittingTest}
@@ -384,10 +400,7 @@ export default function SkillsTestingPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setConfirmCancelTest(false);
-                        setActiveAttempt(null);
-                      }}
+                      onClick={handleAbandonTest}
                       className="rounded-lg bg-rose-600 px-2.5 py-1 text-2xs font-semibold text-white cursor-pointer"
                     >
                       Thoát bài thi
@@ -408,7 +421,7 @@ export default function SkillsTestingPage() {
                       {testResult.passed ? 'Chúc mừng! Bạn đã vượt qua bài thi' : 'Rất tiếc, bạn chưa đạt điểm yêu cầu'}
                     </h4>
                     <p className="text-xs text-text-secondary">
-                      Kết quả của bạn: <span className="font-bold text-foreground">{testResult.score}%</span> (Yêu cầu tối thiểu: 80%)
+                      Kết quả của bạn: <span className="font-bold text-foreground">{testResult.score}%</span> (Yêu cầu tối thiểu: {testResult.passingScore ?? activeAttempt?.passingScore ?? 80}%)
                     </p>
                   </div>
 

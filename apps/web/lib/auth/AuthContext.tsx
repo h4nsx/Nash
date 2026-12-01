@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { apiClient } from '../api/client';
+import { apiClient, clearAllClientCaches } from '../api/client';
 
 export interface User {
   userId?: string;
@@ -63,8 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setUser(null);
     localStorage.removeItem('nash_user');
-    localStorage.removeItem('nash_token');
-    document.cookie = 'X-Access-Token=; path=/; max-age=0;';
+    clearAllClientCaches();
     router.push('/login');
   };
 

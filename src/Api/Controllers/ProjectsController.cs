@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Api.Authorization;
+using Api.Helpers;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -62,6 +63,7 @@ public class ProjectsController : ControllerBase
             });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("catalog", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật dự án thành công." }));
     }
 
@@ -128,6 +130,7 @@ public class ProjectsController : ControllerBase
             });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("catalog", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Xuất bản dự án thành công." }));
     }
 
@@ -150,6 +153,7 @@ public class ProjectsController : ControllerBase
             });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("catalog", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Đóng dự án thành công." }));
     }
 
@@ -189,24 +193,30 @@ public class ProjectsController : ControllerBase
             });
         }
 
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("catalog", HttpContext.RequestAborted);
         return Ok(ApiResponse<object>.Ok(new { Message = "Đã đóng dự án thành công." }));
     }
 
     [HttpGet]
     [OutputCache(PolicyName = "PublicCatalog")]
     [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
-    public async Task<ActionResult<ApiResponse<List<ProjectDto>>>> GetPublishedProjects()
+    public async Task<ActionResult<ApiResponse<List<ProjectDto>>>> GetPublishedProjects(
+        [FromQuery] string? skill,
+        [FromQuery] string? search,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 100)
     {
-        var projects = await _projectService.GetPublishedProjectsAsync();
-        return Ok(ApiResponse<List<ProjectDto>>.Ok(projects));
+        var result = await _projectService.GetPublishedProjectsAsync(skill, search, page, pageSize);
+        this.SetPaginationHeaders(result);
+        return Ok(ApiResponse<List<ProjectDto>>.Ok(result.Items));
     }
 
     [HttpGet("{projectId}")]
-    [OutputCache(PolicyName = "PublicCatalog")]
-    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> GetProjectById(Guid projectId)
     {
-        var project = await _projectService.GetProjectByIdAsync(projectId);
+        var callerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var callerRole = User.FindFirstValue(ClaimTypes.Role);
+        var project = await _projectService.GetProjectByIdAsync(projectId, callerId, callerRole);
         
         if (project == null)
         {

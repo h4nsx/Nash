@@ -220,9 +220,9 @@ export default function AdminSettingsPage() {
                       className="inline-flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-xs font-semibold hover:bg-surface-subtle cursor-pointer"
                     >
                       <Upload className="h-3.5 w-3.5" />
-                      Tải lên icon mới (.png / .ico / .svg)
+                      Tải lên icon mới (.png / .ico / .jpg / .webp)
                     </button>
-                    <input ref={faviconRef} type="file" accept=".ico,.png,.svg,.jpg,.webp" className="hidden" onChange={handleUploadFavicon} />
+                    <input ref={faviconRef} type="file" accept=".ico,.png,.jpg,.jpeg,.webp" className="hidden" onChange={handleUploadFavicon} />
                   </div>
                 </div>
                 <div>

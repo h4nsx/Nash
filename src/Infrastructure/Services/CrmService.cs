@@ -350,12 +350,19 @@ public class CrmService : ICrmService
 
     private static string RenderPlaceholders(string template, ContactInquiry inquiry, string? replyBody)
     {
+        var senderName = System.Net.WebUtility.HtmlEncode(
+            string.IsNullOrWhiteSpace(inquiry.SenderName) ? inquiry.SenderEmail : inquiry.SenderName);
+        var senderEmail = System.Net.WebUtility.HtmlEncode(inquiry.SenderEmail);
+        var topic = System.Net.WebUtility.HtmlEncode(inquiry.TopicName);
+        var subject = System.Net.WebUtility.HtmlEncode(inquiry.Subject);
+        var message = System.Net.WebUtility.HtmlEncode(inquiry.Message).Replace("\n", "<br />");
+
         return template
-            .Replace("{{SENDER_NAME}}", string.IsNullOrWhiteSpace(inquiry.SenderName) ? inquiry.SenderEmail : inquiry.SenderName)
-            .Replace("{{SENDER_EMAIL}}", inquiry.SenderEmail)
-            .Replace("{{TOPIC}}", inquiry.TopicName)
-            .Replace("{{SUBJECT}}", inquiry.Subject)
-            .Replace("{{MESSAGE}}", inquiry.Message)
+            .Replace("{{SENDER_NAME}}", senderName)
+            .Replace("{{SENDER_EMAIL}}", senderEmail)
+            .Replace("{{TOPIC}}", topic)
+            .Replace("{{SUBJECT}}", subject)
+            .Replace("{{MESSAGE}}", message)
             .Replace("{{REPLY_BODY}}", replyBody ?? string.Empty);
     }
 

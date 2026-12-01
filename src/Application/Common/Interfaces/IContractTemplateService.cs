@@ -5,6 +5,7 @@ public interface IContractTemplateService
     Task<List<ContractTemplateDto>> GetAllTemplatesAsync();
     Task<(bool Success, Guid TemplateId, string[] Errors)> CreateTemplateAsync(ContractTemplateDto request);
     Task<(bool Success, string[] Errors)> UpdateTemplateAsync(Guid templateId, ContractTemplateDto request);
+    Task<(bool Found, string[] Errors)> DeleteTemplateAsync(Guid templateId);
 }
 
 public class ContractTemplateDto

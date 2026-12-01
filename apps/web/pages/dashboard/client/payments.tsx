@@ -84,7 +84,7 @@ export default function ClientPaymentsPage() {
   }, []);
 
   const completedList = transactions.filter((t) => t.status === 'Completed');
-  const pendingList = transactions.filter((t) => t.status === 'Pending');
+  const pendingList = transactions.filter((t) => t.status === 'Pending' || t.status === 'PendingVerification');
   const totalPaidVnd = completedList.reduce((sum, t) => sum + (t.amount || 0), 0);
 
   const filtered = transactions.filter((t) => {
@@ -97,6 +97,9 @@ export default function ClientPaymentsPage() {
       t.counterpartyName.toLowerCase().includes(q);
 
     if (!matchesSearch) return false;
+    if (statusFilter === 'Pending') {
+      return t.status === 'Pending' || t.status === 'PendingVerification';
+    }
     if (statusFilter !== 'all' && t.status !== statusFilter) return false;
     return true;
   });
@@ -254,9 +257,13 @@ export default function ClientPaymentsPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-3xs font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" /> Hoàn tất
                         </span>
+                      ) : tx.status === 'PendingVerification' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-3xs font-semibold text-blue-700">
+                          <Clock className="h-3 w-3" /> Chờ Freelancer xác nhận
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-3xs font-semibold text-amber-700">
-                          <Clock className="h-3 w-3" /> Chờ xác nhận
+                          <Clock className="h-3 w-3" /> Chờ thanh toán
                         </span>
                       )}
                     </td>

@@ -14,11 +14,21 @@ public class CmsController : ControllerBase
 {
     private readonly ICmsService _cmsService;
     private readonly IOutputCacheStore? _outputCache;
+    private readonly IConfiguration? _configuration;
 
-    public CmsController(ICmsService cmsService, IOutputCacheStore? outputCache = null)
+    public CmsController(ICmsService cmsService, IOutputCacheStore? outputCache = null, IConfiguration? configuration = null)
     {
         _cmsService = cmsService;
         _outputCache = outputCache;
+        _configuration = configuration;
+    }
+
+    private async Task EvictCmsCacheAsync(CancellationToken ct = default)
+    {
+        if (_outputCache != null)
+        {
+            await _outputCache.EvictByTagAsync("cms", ct);
+        }
     }
 
     // -- ARTICLES --
@@ -63,6 +73,7 @@ public class CmsController : ControllerBase
         var (success, id, errors) = await _cmsService.CreateArticleAsync(request, authorId);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "CREATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Id = id, Message = "Tạo bài viết thành công." }));
     }
 
@@ -74,6 +85,7 @@ public class CmsController : ControllerBase
         var (success, errors) = await _cmsService.UpdateArticleAsync(id, request);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "UPDATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật thành công." }));
     }
 
@@ -85,6 +97,7 @@ public class CmsController : ControllerBase
         var (success, errors) = await _cmsService.DeleteArticleAsync(id);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "DELETE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Message = "Xóa thành công." }));
     }
 
@@ -127,6 +140,7 @@ public class CmsController : ControllerBase
         var (success, id, errors) = await _cmsService.CreatePageAsync(request);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "CREATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Id = id, Message = "Tạo trang thành công." }));
     }
 
@@ -138,6 +152,7 @@ public class CmsController : ControllerBase
         var (success, errors) = await _cmsService.UpdatePageAsync(id, request);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "UPDATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật thành công." }));
     }
 
@@ -149,6 +164,7 @@ public class CmsController : ControllerBase
         var (success, errors) = await _cmsService.DeletePageAsync(id);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "DELETE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Message = "Xóa thành công." }));
     }
 
@@ -180,6 +196,7 @@ public class CmsController : ControllerBase
         var (success, id, errors) = await _cmsService.CreateFaqAsync(request);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "CREATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Id = id, Message = "Tạo FAQ thành công." }));
     }
 
@@ -191,6 +208,7 @@ public class CmsController : ControllerBase
         var (success, errors) = await _cmsService.UpdateFaqAsync(id, request);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "UPDATE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật FAQ thành công." }));
     }
 
@@ -202,6 +220,7 @@ public class CmsController : ControllerBase
         var (success, errors) = await _cmsService.DeleteFaqAsync(id);
         if (!success) return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "DELETE_FAILED", Message = errors.FirstOrDefault() ?? "Lỗi." });
 
+        await EvictCmsCacheAsync(HttpContext?.RequestAborted ?? default);
         return Ok(ApiResponse<object>.Ok(new { Message = "Xóa FAQ thành công." }));
     }
 
@@ -211,7 +230,7 @@ public class CmsController : ControllerBase
     [OutputCache(PolicyName = "PublicCms")]
     public async Task<IActionResult> GetSitemap()
     {
-        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        var baseUrl = (_configuration?["Frontend:BaseUrl"] ?? "https://nash.norva.id.vn").TrimEnd('/');
         var xml = await _cmsService.GenerateSitemapXmlAsync(baseUrl);
         return Content(xml, "application/xml");
     }

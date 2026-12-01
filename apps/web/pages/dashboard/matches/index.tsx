@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
+import { sanitizeHtml, escapeHtml } from '@/lib/sanitize';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   Inbox,
@@ -65,6 +67,8 @@ export default function MatchesPage() {
   const [actionBanner, setActionBanner] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [selectedInvitation, setSelectedInvitation] = useState<Invitation | null>(null);
+  const [invitationsPage, setInvitationsPage] = useState(1);
+  const INVITATIONS_PAGE_SIZE = 6;
   const detailRef = useRef<HTMLDivElement>(null);
 
   // Counter-offer modal state
@@ -128,9 +132,23 @@ export default function MatchesPage() {
       setProcessingId(id);
       setError(null);
       setActionBanner(null);
-      const res = await apiClient(`/handshake/invitations/${id}/${action}`, {
-        method: 'POST',
-      });
+
+      let fetchOptions: RequestInit = { method: 'POST' };
+      if (action === 'accept') {
+        const inv = invitations.find((i) => i.id === id) || selectedInvitation;
+        const latest = inv ? getLatestDraft(inv) : null;
+        if (latest) {
+          fetchOptions = {
+            method: 'POST',
+            body: JSON.stringify({
+              expectedDraftId: latest.id,
+              expectedVersionNumber: latest.versionNumber,
+            }),
+          };
+        }
+      }
+
+      const res = await apiClient(`/handshake/invitations/${id}/${action}`, fetchOptions);
       if (res.success) {
         setActionBanner(
           action === 'accept'
@@ -192,8 +210,8 @@ export default function MatchesPage() {
       setCounterError(null);
 
       const latestDraft = getLatestDraft(selectedInvitation);
-      const updatedHtml = counterNotes
-        ? `${latestDraft?.contractContentHtml || ''}<br/><p><strong>Ghi chú thương lượng:</strong> ${counterNotes}</p>`
+      const updatedHtml = counterNotes.trim()
+        ? `${latestDraft?.contractContentHtml || ''}<br/><p><strong>Ghi chú thương lượng:</strong> ${escapeHtml(counterNotes.trim()).replace(/\n/g, '<br/>')}</p>`
         : latestDraft?.contractContentHtml || '<p>Đề xuất thỏa thuận phiên bản mới.</p>';
 
       const payload = {
@@ -361,7 +379,7 @@ export default function MatchesPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                {invitations.map((inv) => {
+                {paginateItems(invitations, invitationsPage, INVITATIONS_PAGE_SIZE).map((inv) => {
                   const status = getInvitationStatusMeta(inv.status);
                   const isSelected = selectedInvitation?.id === inv.id;
                   const draft = getLatestDraft(inv);
@@ -411,6 +429,12 @@ export default function MatchesPage() {
                     </div>
                   );
                 })}
+                <Pagination
+                  page={invitationsPage}
+                  total={invitations.length}
+                  pageSize={INVITATIONS_PAGE_SIZE}
+                  onPageChange={setInvitationsPage}
+                />
               </div>
             )}
           </div>
@@ -556,7 +580,7 @@ export default function MatchesPage() {
                         </div>
                         <div
                           className="prose prose-xs max-w-none text-xs text-text-secondary"
-                          dangerouslySetInnerHTML={{ __html: latestDraft.contractContentHtml }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(latestDraft.contractContentHtml) }}
                         />
                       </div>
                     )}

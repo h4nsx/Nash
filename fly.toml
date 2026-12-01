@@ -12,10 +12,13 @@ primary_region = 'sin'
 [env]
   ASPNETCORE_ENVIRONMENT = 'Production'
   ASPNETCORE_URLS = 'http://0.0.0.0:8080'
-  ConnectionStrings__Default = 'Host=aws-1-ap-south-1.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.duusisbfjjlloujtotfk;Password=jiyunFT3VoplKEYu;Ssl Mode=Require;Trust Server Certificate=true;'
+  Frontend__BaseUrl = 'https://nash.norva.id.vn'
   Cors__AllowedOrigins__0 = 'https://nash-freelancer.netlify.app'
   Cors__AllowedOrigins__1 = 'https://nash.norva.id.vn'
-  Cors__AllowedOrigins__2 = 'http://localhost:3000'
+
+[[mounts]]
+  source = 'nash_uploads'
+  destination = '/app/wwwroot/uploads'
 
 [http_service]
   internal_port = 8080

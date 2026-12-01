@@ -81,7 +81,8 @@ function AppShell({ Component, pageProps }: AppProps) {
   const faviconUrl = publicSettings['Branding:FaviconUrl'];
   const defaultTitle = publicSettings['Seo:SiteTitle'] || 'NASH - Nền tảng kết nối Freelancer & Doanh nghiệp';
   const defaultDesc = publicSettings['Seo:DefaultDescription'] || 'NASH - Verified Skills, Explainable Smart Match, Direct Handshake.';
-  const gaId = publicSettings['Seo:GoogleAnalyticsId'];
+  const rawGaId = publicSettings['Seo:GoogleAnalyticsId'];
+  const gaId = rawGaId && /^G-[A-Z0-9]{6,16}$/.test(rawGaId.trim()) ? rawGaId.trim() : null;
   const gscCode = publicSettings['Seo:GoogleSiteVerification'];
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://nash.norva.id.vn';

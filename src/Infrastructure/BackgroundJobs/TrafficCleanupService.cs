@@ -44,16 +44,16 @@ public class TrafficCleanupService : BackgroundService
         using var scope = _serviceProvider.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var oldLogs = await context.TrafficLogs
+        var deleted = await context.TrafficLogs
             .Where(t => t.CreatedAt < startOfMonth)
-            .ToListAsync(cancellationToken);
+            .ExecuteDeleteAsync(cancellationToken);
 
-        if (oldLogs.Count == 0) return 0;
+        if (deleted > 0)
+        {
+            _logger.LogInformation("Purged {Count} TrafficLogs from previous months on 1st of month.", deleted);
+        }
 
-        context.TrafficLogs.RemoveRange(oldLogs);
-        await context.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Purged {Count} TrafficLogs from previous months on 1st of month.", oldLogs.Count);
-        return oldLogs.Count;
+        return deleted;
     }
 }
 

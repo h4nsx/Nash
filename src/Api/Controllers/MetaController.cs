@@ -7,13 +7,6 @@ namespace Api.Controllers;
 [Route("api/v1/[controller]")]
 public class MetaController : ControllerBase
 {
-    private readonly IWebHostEnvironment _env;
-
-    public MetaController(IWebHostEnvironment env)
-    {
-        _env = env;
-    }
-
     [HttpGet]
     public ActionResult<ApiResponse<object>> GetMeta()
     {
@@ -21,7 +14,6 @@ public class MetaController : ControllerBase
         {
             Service = "NASH API",
             Version = "1.0.0",
-            Environment = _env.EnvironmentName,
             Timestamp = DateTime.UtcNow
         };
 

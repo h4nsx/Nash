@@ -1,8 +1,16 @@
+export interface PaginationMeta {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   message?: string;
   requestId?: string;
+  pagination?: PaginationMeta;
 }
 
 export interface ApiError {
@@ -23,8 +31,14 @@ export class ApiException extends Error {
   }
 }
 
+const BACKEND_ORIGIN = (
+  process.env.BACKEND_API_ORIGIN ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  'http://localhost:5000/api/v1'
+).replace(/\/api\/v1\/?$/, '');
+
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+  typeof window !== 'undefined' ? '/api/v1' : `${BACKEND_ORIGIN}/api/v1`;
 
 const inflightGet = new Map<string, Promise<ApiResponse<unknown>>>();
 const swrMemoryCache = new Map<string, { data: ApiResponse<unknown>; fetchedAt: number }>();
@@ -41,12 +55,47 @@ export function invalidateApiCache(prefix?: string): void {
   }
 }
 
-function getClientToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  const fromStorage = localStorage.getItem('nash_token');
-  if (fromStorage) return fromStorage;
-  const match = document.cookie.match(/(?:^|;\s*)X-Access-Token=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+export function clearAllClientCaches(): void {
+  swrMemoryCache.clear();
+  inflightGet.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('nash_swr:')) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+async function handleUnauthorized(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('nash_user');
+  clearAllClientCaches();
+  try {
+    await fetch('/api/v1/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'NashWeb' },
+    });
+  } catch {
+    // Ignore logout cleanup failure
+  }
+  const pathname = window.location.pathname;
+  if (
+    pathname !== '/login' &&
+    pathname !== '/register' &&
+    pathname !== '/forgot-password' &&
+    pathname !== '/reset-password'
+  ) {
+    window.location.href = `/login?session_expired=true&redirect=${encodeURIComponent(pathname)}`;
+  }
 }
 
 export async function apiClient<T>(
@@ -57,11 +106,10 @@ export async function apiClient<T>(
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
-  const token = getClientToken();
   const defaultHeaders: HeadersInit = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'X-Requested-With': 'NashWeb',
   };
 
   const response = await fetch(url, {
@@ -85,16 +133,8 @@ export async function apiClient<T>(
       };
     }
 
-    // Auto logout & redirect on 401 Unauthorized in client-side navigation
-    if (response.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('nash_user');
-      localStorage.removeItem('nash_token');
-      localStorage.removeItem('nash_token');
-      // Only redirect if not already on login or register pages
-      const pathname = window.location.pathname;
-      if (pathname !== '/login' && pathname !== '/register' && pathname !== '/forgot-password' && pathname !== '/reset-password') {
-        window.location.href = `/login?session_expired=true&redirect=${encodeURIComponent(pathname)}`;
-      }
+    if (response.status === 401) {
+      await handleUnauthorized();
     }
 
     throw new ApiException(errorData);
@@ -110,7 +150,24 @@ export async function apiClient<T>(
     return { success: true } as ApiResponse<T>;
   }
 
-  return response.json();
+  const payload = (await response.json()) as ApiResponse<T>;
+  const totalCountHeader = response.headers.get('X-Total-Count');
+  if (totalCountHeader !== null) {
+    const totalCount = Number(totalCountHeader);
+    const page = Number(response.headers.get('X-Page') ?? '1');
+    const pageSize = Number(response.headers.get('X-Page-Size') ?? '100');
+    const totalPages = Number(response.headers.get('X-Total-Pages') ?? '1');
+    if (Number.isFinite(totalCount)) {
+      payload.pagination = {
+        totalCount,
+        page: Number.isFinite(page) && page > 0 ? page : 1,
+        pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 100,
+        totalPages: Number.isFinite(totalPages) && totalPages > 0 ? totalPages : 1,
+      };
+    }
+  }
+
+  return payload;
 }
 
 export async function apiGetCached<T>(
@@ -180,13 +237,12 @@ export async function apiUploadFile<T>(
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
-  const token = getClientToken();
   const response = await fetch(url, {
     method: 'POST',
     credentials: 'include',
     headers: {
       Accept: 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      'X-Requested-With': 'NashWeb',
     },
     body: formData,
   });
@@ -206,22 +262,14 @@ export async function apiUploadFile<T>(
       };
     }
 
-    if (response.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('nash_user');
-      localStorage.removeItem('nash_token');
-      const pathname = window.location.pathname;
-      if (
-        pathname !== '/login' &&
-        pathname !== '/register' &&
-        pathname !== '/forgot-password' &&
-        pathname !== '/reset-password'
-      ) {
-        window.location.href = `/login?session_expired=true&redirect=${encodeURIComponent(pathname)}`;
-      }
+    if (response.status === 401) {
+      await handleUnauthorized();
     }
 
     throw new ApiException(errorData);
   }
 
+  const resourcePrefix = '/' + endpoint.replace(/^\/+/, '').split('/')[0].split('?')[0];
+  invalidateApiCache(resourcePrefix);
   return response.json();
 }

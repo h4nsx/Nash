@@ -5,6 +5,7 @@ import Underline from '@tiptap/extension-underline';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { apiUploadFile } from '@/lib/api/client';
+import { escapeHtml, isSafeHttpUrl } from '@/lib/sanitize';
 import {
   Bold,
   Italic,
@@ -77,11 +78,16 @@ export function RichTextEditor({
     const previousUrl = editor.getAttributes('link').href || '';
     const url = window.prompt('Nhập đường dẫn URL:', previousUrl);
     if (url === null) return;
-    if (url === '') {
+    const trimmed = url.trim();
+    if (trimmed === '') {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
       return;
     }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    if (!isSafeHttpUrl(trimmed)) {
+      alert('Chỉ chấp nhận đường dẫn bắt đầu bằng http:// hoặc https://.');
+      return;
+    }
+    editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
   };
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,9 +99,8 @@ export function RichTextEditor({
       fd.append('file', file);
       const res = await apiUploadFile<{ url: string; fileName: string }>('/media/upload', fd);
       if (res.success && res.data?.url) {
-        const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
-        const fullUrl = res.data.url.startsWith('http') ? res.data.url : `${apiOrigin}${res.data.url}`;
-        editor.chain().focus().setImage({ src: fullUrl, alt: res.data.fileName }).run();
+        const rawUrl = res.data.url.startsWith('/') ? res.data.url : res.data.url;
+        editor.chain().focus().setImage({ src: rawUrl, alt: res.data.fileName }).run();
       }
     } catch (err) {
       console.error(err);
@@ -115,13 +120,12 @@ export function RichTextEditor({
       fd.append('file', file);
       const res = await apiUploadFile<{ url: string; fileName: string }>('/media/upload', fd);
       if (res.success && res.data?.url) {
-        const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
-        const fullUrl = res.data.url.startsWith('http') ? res.data.url : `${apiOrigin}${res.data.url}`;
-        const label = `📎 ${res.data.fileName || file.name}`;
+        const safeUrl = escapeHtml(res.data.url);
+        const safeLabel = escapeHtml(`📎 ${res.data.fileName || file.name}`);
         editor
           .chain()
           .focus()
-          .insertContent(`<p><a href="${fullUrl}" target="_blank" rel="noopener noreferrer">${label}</a></p>`)
+          .insertContent(`<p><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeLabel}</a></p>`)
           .run();
       }
     } catch (err) {

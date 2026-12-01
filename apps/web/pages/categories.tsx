@@ -1,4 +1,5 @@
 import { useState, useEffect, useId } from 'react';
+import type { GetStaticProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
 import { apiGetCached } from '@/lib/api/client';
@@ -24,12 +25,42 @@ export interface SkillCategoryOverview {
   activeProjectsCount: number;
 }
 
-export default function CategoriesPage() {
+export const getStaticProps: GetStaticProps<{
+  initialCategories: SkillCategoryOverview[];
+}> = async () => {
+  const serverOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/$/, '');
+  const apiBase = serverOrigin
+    ? `${serverOrigin}/api/v1`
+    : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+
+  let initialCategories: SkillCategoryOverview[] = [];
+
+  try {
+    const res = await fetch(`${apiBase}/skills/categories-overview`, { signal: AbortSignal.timeout(4000) });
+    if (res.ok) {
+      const json = (await res.json()) as { success?: boolean; data?: SkillCategoryOverview[] };
+      if (json.success && Array.isArray(json.data)) initialCategories = json.data;
+    }
+  } catch {
+    // Fallback to empty array if API is unreachable during build
+  }
+
+  return {
+    props: { initialCategories },
+    revalidate: 60,
+  };
+};
+
+export default function CategoriesPage({
+  initialCategories = [],
+}: {
+  initialCategories?: SkillCategoryOverview[];
+}) {
   const { user } = useAuth();
   const searchInputId = useId();
 
-  const [categories, setCategories] = useState<SkillCategoryOverview[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState<SkillCategoryOverview[]>(initialCategories);
+  const [loading, setLoading] = useState(initialCategories.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -100,8 +131,9 @@ export default function CategoriesPage() {
   };
 
   useEffect(() => {
+    if (initialCategories.length > 0) return;
     fetchCategories();
-  }, []);
+  }, [initialCategories.length]);
 
   const filteredCategories = categories.filter((c) => {
     const query = searchQuery.toLowerCase().trim();

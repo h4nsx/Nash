@@ -7,7 +7,7 @@ const RichTextEditor = dynamic(
   { ssr: false }
 );
 import { SelectField } from '@/components/ui/SelectField';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { apiClient, apiUploadFile, ApiException } from '@/lib/api/client';
 import { Plus, Edit2, Trash2, FileText, Newspaper, HelpCircle, Save, Loader2, Upload } from 'lucide-react';
 
@@ -301,9 +301,7 @@ export default function AdminCmsPage() {
 
                 <div className="rounded-xl border border-border bg-surface divide-y divide-border h-fit">
                   <div className="px-4 py-3 text-xs font-bold bg-surface-subtle/50">Danh sách bài viết ({articles.length})</div>
-                  {articles
-                    .slice((articlesPage - 1) * CMS_PAGE_SIZE, articlesPage * CMS_PAGE_SIZE)
-                    .map((a) => (
+                  {paginateItems(articles, articlesPage, CMS_PAGE_SIZE).map((a) => (
                     <div key={a.id} className="p-3.5 flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-bold truncate">{a.title}</div>
@@ -315,6 +313,11 @@ export default function AdminCmsPage() {
                       </div>
                     </div>
                   ))}
+                  {articles.length > CMS_PAGE_SIZE && (
+                    <div className="px-4 pb-4">
+                      <Pagination page={articlesPage} total={articles.length} pageSize={CMS_PAGE_SIZE} onPageChange={setArticlesPage} />
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -372,9 +375,7 @@ export default function AdminCmsPage() {
 
                 <div className="rounded-xl border border-border bg-surface divide-y divide-border h-fit">
                   <div className="px-4 py-3 text-xs font-bold bg-surface-subtle/50">Danh sách trang ({pages.length})</div>
-                  {pages
-                    .slice((pagesPage - 1) * CMS_PAGE_SIZE, pagesPage * CMS_PAGE_SIZE)
-                    .map((p) => (
+                  {paginateItems(pages, pagesPage, CMS_PAGE_SIZE).map((p) => (
                     <div key={p.id} className="p-3.5 flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-bold truncate">{p.title}</div>
@@ -386,6 +387,11 @@ export default function AdminCmsPage() {
                       </div>
                     </div>
                   ))}
+                  {pages.length > CMS_PAGE_SIZE && (
+                    <div className="px-4 pb-4">
+                      <Pagination page={pagesPage} total={pages.length} pageSize={CMS_PAGE_SIZE} onPageChange={setPagesPage} />
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -422,11 +428,9 @@ export default function AdminCmsPage() {
                   </div>
                 </form>
 
-                <div className="rounded-xl border border-border bg-surface divide-y divide-border">
+                <div className="rounded-xl border border-border bg-surface divide-y divide-border h-fit">
                   <div className="px-4 py-3 text-xs font-bold bg-surface-subtle/50">Danh sách FAQ ({faqs.length})</div>
-                  {faqs
-                    .slice((faqsPage - 1) * CMS_PAGE_SIZE, faqsPage * CMS_PAGE_SIZE)
-                    .map((f) => (
+                  {paginateItems(faqs, faqsPage, CMS_PAGE_SIZE).map((f) => (
                     <div key={f.id} className="p-4 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs font-bold">{f.question}</div>
@@ -438,6 +442,11 @@ export default function AdminCmsPage() {
                       </div>
                     </div>
                   ))}
+                  {faqs.length > CMS_PAGE_SIZE && (
+                    <div className="px-4 pb-4">
+                      <Pagination page={faqsPage} total={faqs.length} pageSize={CMS_PAGE_SIZE} onPageChange={setFaqsPage} />
+                    </div>
+                  )}
                 </div>
               </div>
             )}

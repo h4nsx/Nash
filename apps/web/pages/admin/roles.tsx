@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { SelectField } from '@/components/ui/SelectField';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { Plus, Trash2, Edit2, KeyRound, UserPlus, Check, Loader2 } from 'lucide-react';
 
@@ -229,9 +229,7 @@ export default function AdminRolesPage() {
               </form>
 
               <div className="rounded-xl border border-border bg-surface divide-y divide-border">
-                {roles
-                  .slice((rolesPage - 1) * PAGE_SIZE, rolesPage * PAGE_SIZE)
-                  .map((r) => (
+                {paginateItems(roles, rolesPage, PAGE_SIZE).map((r) => (
                   <div key={r.id} className="p-4 flex items-start justify-between gap-3">
                     <div>
                       <div className="text-xs font-bold">{r.name} ({r.usersCount} nhân sự)</div>
@@ -263,6 +261,11 @@ export default function AdminRolesPage() {
                 {roles.length === 0 && (
                   <div className="p-6 text-center text-xs text-text-muted">Chưa có nhóm quyền tùy chỉnh nào.</div>
                 )}
+                {roles.length > PAGE_SIZE && (
+                  <div className="px-4 pb-4">
+                    <Pagination page={rolesPage} total={roles.length} pageSize={PAGE_SIZE} onPageChange={setRolesPage} />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -284,23 +287,19 @@ export default function AdminRolesPage() {
                   onChange={(e) => setStaffForm({ ...staffForm, adminRoleId: e.target.value })}
                 >
                   <option value="">Admin (Toàn quyền)</option>
-                  {roles
-                  .slice((rolesPage - 1) * PAGE_SIZE, rolesPage * PAGE_SIZE)
-                  .map((r) => (
+                  {roles.map((r) => (
                     <option key={r.id} value={r.id}>{r.name}</option>
                   ))}
                 </SelectField>
                 <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white cursor-pointer">
                   <Plus className="h-3.5 w-3.5" />
-                  Tạo tài khoảnr
+                  Tạo tài khoản
                 </button>
               </form>
 
               <div className="rounded-xl border border-border bg-surface divide-y divide-border">
                 <div className="px-4 py-3 text-xs font-bold bg-surface-subtle/50">Danh sách tài khoản Admin / Staff</div>
-                {staff
-                  .slice((staffPage - 1) * PAGE_SIZE, staffPage * PAGE_SIZE)
-                  .map((s) => (
+                {paginateItems(staff, staffPage, PAGE_SIZE).map((s) => (
                   <div key={s.id} className="p-4 flex items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-bold">{s.email}</div>
@@ -318,6 +317,11 @@ export default function AdminRolesPage() {
                     </SelectField>
                   </div>
                 ))}
+                {staff.length > PAGE_SIZE && (
+                  <div className="px-4 pb-4">
+                    <Pagination page={staffPage} total={staff.length} pageSize={PAGE_SIZE} onPageChange={setStaffPage} />
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -1,3 +1,5 @@
+using Application.Common.Models;
+
 namespace Application.Common.Interfaces;
 
 public interface IPaymentService
@@ -5,8 +7,10 @@ public interface IPaymentService
     Task<(bool Success, PaymentQrDto? QrData, string[] Errors)> GenerateMilestonePaymentQrAsync(Guid milestoneId, string clientId);
     Task<(bool Success, string[] Errors)> ProcessPayOsWebhookAsync(PayOsWebhookPayload payload);
     Task<(bool Success, string[] Errors)> ConfirmPaymentManuallyAsync(Guid milestoneId, string clientId);
-    Task<List<PaymentTransactionDto>> GetUserTransactionsAsync(string userId, string? role = null);
-    Task<List<AdminPaymentTransactionDto>> GetAllTransactionsForAdminAsync();
+    Task<(bool Success, string[] Errors)> ConfirmReceiptAsync(Guid milestoneId, string actorUserId, bool isAdmin);
+    Task<(bool Success, string[] Errors)> RejectReceiptAsync(Guid milestoneId, string actorUserId, string? reason, bool isAdmin);
+    Task<PagedItems<PaymentTransactionDto>> GetUserTransactionsAsync(string userId, string? role = null, int page = 1, int pageSize = 100);
+    Task<PagedItems<AdminPaymentTransactionDto>> GetAllTransactionsForAdminAsync(int page = 1, int pageSize = 100);
 }
 
 public class AdminPaymentTransactionDto
@@ -70,15 +74,28 @@ public class PayOsWebhookPayload
 {
     public string Code { get; set; } = string.Empty;
     public string Desc { get; set; } = string.Empty;
+    public bool Success { get; set; }
+    public string? Signature { get; set; }
     public PayOsWebhookData? Data { get; set; }
 }
 
 public class PayOsWebhookData
 {
     public long OrderCode { get; set; }
-    public int Amount { get; set; }
+    public long Amount { get; set; }
     public string Description { get; set; } = string.Empty;
+    public string AccountNumber { get; set; } = string.Empty;
     public string Reference { get; set; } = string.Empty;
     public string TransactionDateTime { get; set; } = string.Empty;
+    public string Currency { get; set; } = "VND";
+    public string PaymentLinkId { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string Desc { get; set; } = string.Empty;
+    public string? CounterAccountBankId { get; set; }
+    public string? CounterAccountBankName { get; set; }
+    public string? CounterAccountName { get; set; }
+    public string? CounterAccountNumber { get; set; }
+    public string? VirtualAccountName { get; set; }
+    public string? VirtualAccountNumber { get; set; }
 }
 

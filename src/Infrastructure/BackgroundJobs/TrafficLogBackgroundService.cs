@@ -63,10 +63,33 @@ public sealed class TrafficLogBackgroundService : BackgroundService, ITrafficLog
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var geoIp = scope.ServiceProvider.GetRequiredService<IGeoIpService>();
 
+                var uniqueIps = batch.Select(x => x.IpAddress).Distinct(StringComparer.Ordinal).ToList();
+                var geoMap = new System.Collections.Concurrent.ConcurrentDictionary<string, (string Country, string CountryCode, string City)>(StringComparer.Ordinal);
+                using var throttle = new SemaphoreSlim(4, 4);
+
+                await Task.WhenAll(uniqueIps.Select(async ip =>
+                {
+                    await throttle.WaitAsync(stoppingToken);
+                    try
+                    {
+                        using var lookupCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                        lookupCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+                        geoMap[ip] = await geoIp.LookupAsync(ip, lookupCts.Token);
+                    }
+                    catch
+                    {
+                        geoMap[ip] = ("Unknown", "XX", string.Empty);
+                    }
+                    finally
+                    {
+                        throttle.Release();
+                    }
+                }));
+
                 var logs = new List<TrafficLog>(batch.Count);
                 foreach (var ev in batch)
                 {
-                    var (country, countryCode, city) = await geoIp.LookupAsync(ev.IpAddress);
+                    var (country, countryCode, city) = geoMap.GetValueOrDefault(ev.IpAddress, ("Unknown", "XX", string.Empty));
                     logs.Add(new TrafficLog
                     {
                         IpAddress = ev.IpAddress,

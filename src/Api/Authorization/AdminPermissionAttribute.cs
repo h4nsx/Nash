@@ -1,8 +1,6 @@
-using System.Text.Json;
-using Infrastructure.Persistence;
+using Application.Common.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace Api.Authorization;
@@ -33,30 +31,8 @@ public class AdminPermissionAttribute : Attribute, IAsyncAuthorizationFilter
             return;
         }
 
-        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var domainUser = await db.DomainUsers
-            .Include(u => u.AdminRole)
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId);
-
-        if (domainUser == null)
-        {
-            context.Result = new ForbidResult();
-            return;
-        }
-
-        // Null AdminRoleId => SuperAdmin with full access
-        if (domainUser.AdminRoleId == null)
-            return;
-
-        if (domainUser.AdminRole == null || !domainUser.AdminRole.IsActive)
-        {
-            context.Result = new ForbidResult();
-            return;
-        }
-
-        var permissions = JsonSerializer.Deserialize<List<string>>(domainUser.AdminRole.PermissionsJson) ?? new List<string>();
-        if (!permissions.Contains(_permission, StringComparer.OrdinalIgnoreCase))
+        var adminRoleService = context.HttpContext.RequestServices.GetRequiredService<IAdminRoleService>();
+        if (!await adminRoleService.HasPermissionAsync(userId, _permission))
         {
             context.Result = new ForbidResult();
         }

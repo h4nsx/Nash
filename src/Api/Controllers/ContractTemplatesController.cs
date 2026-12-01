@@ -2,11 +2,8 @@ using System.Text.Json;
 using Api.Authorization;
 using Application.Common.Interfaces;
 using Application.Common.Models;
-using Domain.Entities;
-using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace Api.Controllers;
 
@@ -16,13 +13,11 @@ namespace Api.Controllers;
 public class ContractTemplatesController : ControllerBase
 {
     private readonly IContractTemplateService _templateService;
-    private readonly AppDbContext? _context;
     private readonly ISystemSettingsService? _settingsService;
 
-    public ContractTemplatesController(IContractTemplateService templateService, AppDbContext? context = null, ISystemSettingsService? settingsService = null)
+    public ContractTemplatesController(IContractTemplateService templateService, ISystemSettingsService? settingsService = null)
     {
         _templateService = templateService;
-        _context = context;
         _settingsService = settingsService;
     }
 
@@ -72,14 +67,11 @@ public class ContractTemplatesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<ActionResult<ApiResponse<object>>> DeleteTemplate(Guid id)
     {
-        var template = await _context.ContractTemplates.FirstOrDefaultAsync(t => t.Id == id);
-        if (template == null)
+        var (found, errors) = await _templateService.DeleteTemplateAsync(id);
+        if (!found)
         {
-            return NotFound(new ApiErrorResponse { StatusCode = 404, Code = "NOT_FOUND", Message = "Không tìm thấy mẫu hợp đồng." });
+            return NotFound(new ApiErrorResponse { StatusCode = 404, Code = "NOT_FOUND", Message = errors.FirstOrDefault() ?? "Không tìm thấy mẫu hợp đồng." });
         }
-
-        _context.ContractTemplates.Remove(template);
-        await _context.SaveChangesAsync(CancellationToken.None);
 
         return Ok(ApiResponse<object>.Ok(new { Message = "Đã xóa mẫu hợp đồng." }));
     }

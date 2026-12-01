@@ -6,7 +6,7 @@ const RichTextEditor = dynamic(
   { ssr: false }
 );
 import { SelectField } from '../../components/ui/SelectField';
-import { Pagination } from '../../components/ui/Pagination';
+import { Pagination, paginateItems } from '../../components/ui/Pagination';
 import { apiClient } from '@/lib/api/client';
 import { FileText, Plus, Edit3, Trash2, CheckCircle2, Search, Briefcase, FolderKanban, CreditCard } from 'lucide-react';
 
@@ -357,9 +357,7 @@ export default function AdminContractsPage() {
                 <p className="text-xs text-text-muted py-6 text-center">Chưa có mẫu hợp đồng nào.</p>
               ) : (
                 <div className="space-y-2">
-                  {templates
-                    .slice((templatesPage - 1) * LIST_PAGE_SIZE, templatesPage * LIST_PAGE_SIZE)
-                    .map((tpl) => (
+                  {paginateItems(templates, templatesPage, LIST_PAGE_SIZE).map((tpl) => (
                     <div
                       key={tpl.id}
                       className={`p-3 rounded-lg border transition ${
@@ -467,9 +465,7 @@ export default function AdminContractsPage() {
             <div className="lg:col-span-7 bg-white rounded-xl border border-border p-4 space-y-2.5">
               <h2 className="text-sm font-bold text-text-main">Danh sách Danh mục ({categories.length})</h2>
               <div className="space-y-2">
-                {categories
-                  .slice((categoriesPage - 1) * LIST_PAGE_SIZE, categoriesPage * LIST_PAGE_SIZE)
-                  .map((c) => (
+                {paginateItems(categories, categoriesPage, LIST_PAGE_SIZE).map((c) => (
                   <div key={c.id} className="p-3 rounded-lg border border-border flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-text-main">{c.name}</span>
@@ -563,9 +559,7 @@ export default function AdminContractsPage() {
                   ) : contracts.length === 0 ? (
                     <tr><td colSpan={6} className="py-6 text-center text-text-muted">Không có hợp đồng nào.</td></tr>
                   ) : (
-                    contracts
-                      .slice((contractsPage - 1) * CONTRACTS_PAGE_SIZE, contractsPage * CONTRACTS_PAGE_SIZE)
-                      .map((c) => (
+                    paginateItems(contracts, contractsPage, CONTRACTS_PAGE_SIZE).map((c) => (
                       <tr key={c.id} className="hover:bg-slate-50/70">
                         <td className="py-2.5 px-3 font-semibold text-text-main">{c.projectTitle}</td>
                         <td className="py-2.5 px-3 text-text-muted">{c.clientEmail}</td>
@@ -629,7 +623,7 @@ export default function AdminContractsPage() {
                 <div className="bg-white rounded-xl border border-border p-4">
                   <div className="text-xs text-text-muted">Đang chờ đối soát</div>
                   <div className="mt-1 text-lg font-bold font-mono text-amber-600">
-                    {transactions.filter((t) => t.status === 'Pending').length}
+                    {transactions.filter((t) => t.status === 'Pending' || t.status === 'PendingVerification').length}
                   </div>
                 </div>
               </div>
@@ -659,7 +653,8 @@ export default function AdminContractsPage() {
                     >
                       <option value="All">Tất cả trạng thái</option>
                       <option value="Completed">Hoàn tất (Completed)</option>
-                      <option value="Pending">Chờ đối soát (Pending)</option>
+                      <option value="PendingVerification">Chờ xác nhận (PendingVerification)</option>
+                      <option value="Pending">Chờ thanh toán (Pending)</option>
                     </SelectField>
                   </div>
                 </div>
@@ -675,17 +670,16 @@ export default function AdminContractsPage() {
                         <th className="py-2 px-3 text-right">Số tiền</th>
                         <th className="py-2 px-3">Trạng thái</th>
                         <th className="py-2 px-3">Thời gian</th>
+                        <th className="py-2 px-3 text-right">Thao tác</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border text-xs">
                       {loadingTransactions ? (
-                        <tr><td colSpan={7} className="py-6 text-center text-text-muted">Đang tải giao dịch...</td></tr>
+                        <tr><td colSpan={8} className="py-6 text-center text-text-muted">Đang tải giao dịch...</td></tr>
                       ) : filteredTx.length === 0 ? (
-                        <tr><td colSpan={7} className="py-6 text-center text-text-muted">Chưa có giao dịch nào.</td></tr>
+                        <tr><td colSpan={8} className="py-6 text-center text-text-muted">Chưa có giao dịch nào.</td></tr>
                       ) : (
-                        filteredTx
-                          .slice((txPage - 1) * CONTRACTS_PAGE_SIZE, txPage * CONTRACTS_PAGE_SIZE)
-                          .map((tx) => (
+                        paginateItems(filteredTx, txPage, CONTRACTS_PAGE_SIZE).map((tx) => (
                             <tr key={tx.id} className="hover:bg-slate-50/70">
                               <td className="py-2.5 px-3 font-mono font-bold text-primary whitespace-nowrap">{tx.transactionCode}</td>
                               <td className="py-2.5 px-3">
@@ -701,13 +695,30 @@ export default function AdminContractsPage() {
                                 <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                                   tx.status === 'Completed'
                                     ? 'bg-emerald-50 text-emerald-700'
+                                    : tx.status === 'PendingVerification'
+                                    ? 'bg-blue-50 text-blue-700'
                                     : 'bg-amber-50 text-amber-700'
                                 }`}>
-                                  {tx.status === 'Completed' ? 'Hoàn tất' : 'Chờ đối soát'}
+                                  {tx.status === 'Completed' ? 'Hoàn tất' : tx.status === 'PendingVerification' ? 'Client đã báo CK' : 'Chờ thanh toán'}
                                 </span>
                               </td>
                               <td className="py-2.5 px-3 text-text-muted whitespace-nowrap">
                                 {new Date(tx.completedAt || tx.createdAt).toLocaleDateString('vi-VN')}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                {tx.status !== 'Completed' && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (!confirm(`Xác nhận đã nhận tiền cho mã ${tx.transactionCode} và nghiệm thu cột mốc?`)) return;
+                                      await apiClient(`/payments/milestones/${tx.milestoneId}/confirm-receipt`, { method: 'POST' });
+                                      await loadTransactions();
+                                    }}
+                                    className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer"
+                                  >
+                                    Duyệt nhận tiền
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))

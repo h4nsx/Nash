@@ -1,4 +1,5 @@
 using Api.Authorization;
+using Api.Helpers;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -24,10 +25,11 @@ public class UsersController : ControllerBase
     [Authorize(Roles = "Admin")]
     [AdminPermission("users")]
     [HttpGet]
-    public async Task<ActionResult<ApiResponse<List<UserDto>>>> GetAllUsers()
+    public async Task<ActionResult<ApiResponse<List<UserDto>>>> GetAllUsers([FromQuery] int page = 1, [FromQuery] int pageSize = 100)
     {
-        var users = await _userService.GetAllUsersAsync();
-        return Ok(ApiResponse<List<UserDto>>.Ok(users));
+        var result = await _userService.GetAllUsersAsync(page, pageSize);
+        this.SetPaginationHeaders(result);
+        return Ok(ApiResponse<List<UserDto>>.Ok(result.Items));
     }
 
     [Authorize(Roles = "Admin")]
@@ -35,7 +37,10 @@ public class UsersController : ControllerBase
     [HttpPut("{id}")]
     public async Task<ActionResult<ApiResponse<object>>> UpdateUser(Guid id, [FromBody] UpdateUserDto request)
     {
-        var (success, errors) = await _userService.UpdateUserAsync(id, request);
+        var actorIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        Guid? actorUserId = Guid.TryParse(actorIdStr, out var parsedActor) ? parsedActor : null;
+
+        var (success, errors) = await _userService.UpdateUserAsync(id, request, actorUserId);
 
         if (!success)
         {
@@ -66,7 +71,8 @@ public class UsersController : ControllerBase
             });
         }
 
-        var (success, errors) = await _userService.DeleteUserAsync(id);
+        Guid? actorUserId = Guid.TryParse(currentUserId, out var parsedActor) ? parsedActor : null;
+        var (success, errors) = await _userService.DeleteUserAsync(id, actorUserId);
 
         if (!success)
         {
@@ -118,13 +124,61 @@ public class UsersController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật hồ sơ thành công." }));
     }
 
+    [Authorize(Roles = "Freelancer")]
+    [HttpPatch("me/availability")]
+    public async Task<ActionResult<ApiResponse<object>>> UpdateMyAvailability([FromBody] UpdateAvailabilityDto request)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId == null) return Unauthorized();
+
+        var (success, errors) = await _userService.UpdateAvailabilityAsync(userId, request.IsAvailable);
+        if (!success)
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                StatusCode = 400,
+                Code = "UPDATE_AVAILABILITY_FAILED",
+                Message = errors.FirstOrDefault() ?? "Không thể cập nhật trạng thái sẵn sàng."
+            });
+        }
+
+        if (_outputCache != null) await _outputCache.EvictByTagAsync("catalog", HttpContext.RequestAborted);
+        return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật trạng thái sẵn sàng thành công.", IsAvailable = request.IsAvailable }));
+    }
+
+    [Authorize(Roles = "Freelancer")]
+    [HttpPut("me/banking")]
+    public async Task<ActionResult<ApiResponse<object>>> UpdateMyBanking([FromBody] UpdateBankingDto request)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId == null) return Unauthorized();
+
+        var (success, errors) = await _userService.UpdateBankingAsync(userId, request);
+        if (!success)
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                StatusCode = 400,
+                Code = "UPDATE_BANKING_FAILED",
+                Message = errors.FirstOrDefault() ?? "Không thể cập nhật thông tin ngân hàng."
+            });
+        }
+
+        return Ok(ApiResponse<object>.Ok(new { Message = "Cập nhật thông tin tài khoản nhận thanh toán thành công." }));
+    }
+
     [HttpGet("freelancers")]
     [OutputCache(PolicyName = "PublicCatalog")]
     [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Any, VaryByHeader = "Accept-Encoding")]
-    public async Task<ActionResult<ApiResponse<List<PublicFreelancerDto>>>> GetPublicFreelancers([FromQuery] string? skill, [FromQuery] string? search)
+    public async Task<ActionResult<ApiResponse<List<PublicFreelancerDto>>>> GetPublicFreelancers(
+        [FromQuery] string? skill,
+        [FromQuery] string? search,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 100)
     {
-        var freelancers = await _userService.GetPublicFreelancersAsync(skill, search);
-        return Ok(ApiResponse<List<PublicFreelancerDto>>.Ok(freelancers));
+        var result = await _userService.GetPublicFreelancersAsync(skill, search, page, pageSize);
+        this.SetPaginationHeaders(result);
+        return Ok(ApiResponse<List<PublicFreelancerDto>>.Ok(result.Items));
     }
 
     [HttpGet("freelancers/{id}")]

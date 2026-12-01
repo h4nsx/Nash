@@ -13,12 +13,15 @@ namespace Api.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IIdentityService _identityService;
+    private readonly IWebHostEnvironment? _env;
 
-    public AuthController(IIdentityService identityService)
+    public AuthController(IIdentityService identityService, IWebHostEnvironment? env = null)
     {
         _identityService = identityService;
+        _env = env;
     }
 
+    [EnableRateLimiting("AuthStrict")]
     [HttpPost("register")]
     public async Task<ActionResult<ApiResponse<object>>> Register([FromBody] RegisterRequest request)
     {
@@ -37,7 +40,7 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { Message = "Đăng ký người dùng thành công." }));
     }
 
-    [EnableRateLimiting("Strict")]
+    [EnableRateLimiting("AuthStrict")]
     [HttpPost("login")]
     public async Task<ActionResult<ApiResponse<AuthResponse>>> Login([FromBody] LoginRequest request)
     {
@@ -48,44 +51,56 @@ public class AuthController : ControllerBase
             return Unauthorized(new ApiErrorResponse { StatusCode = 401, Code = "LOGIN_FAILED", Message = "Email hoặc mật khẩu không chính xác.", Errors = new Dictionary<string, string[]> { { "Auth", errors } } });
         }
 
-        // Set HttpOnly Cookie (Must be SameSite=None for cross-origin Netlify -> Fly.io)
+        var isSecureCookie = Request.IsHttps || !(_env?.IsDevelopment() ?? false);
         var cookieOptions = new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.None,
-            Expires = DateTime.UtcNow.AddDays(7)
+            Secure = isSecureCookie,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+            Expires = DateTimeOffset.UtcNow.AddDays(7)
         };
         Response.Cookies.Append("X-Access-Token", authResponse.Token, cookieOptions);
 
-        return Ok(ApiResponse<AuthResponse>.Ok(authResponse));
+        // Return session user info without exposing raw JWT to client JS storage
+        var sanitized = new AuthResponse
+        {
+            UserId = authResponse.UserId,
+            Email = authResponse.Email,
+            Role = authResponse.Role,
+            FirstName = authResponse.FirstName,
+            LastName = authResponse.LastName,
+            AdminRoleName = authResponse.AdminRoleName,
+            AdminPermissions = authResponse.AdminPermissions,
+            Token = string.Empty
+        };
+
+        return Ok(ApiResponse<AuthResponse>.Ok(sanitized));
     }
 
     [HttpPost("logout")]
     public IActionResult Logout()
     {
+        var isSecureCookie = Request.IsHttps || !(_env?.IsDevelopment() ?? false);
         Response.Cookies.Delete("X-Access-Token", new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.None
+            Secure = isSecureCookie,
+            SameSite = SameSiteMode.Lax,
+            Path = "/"
         });
         return Ok(ApiResponse<object>.Ok(new { Message = "Đăng xuất thành công." }));
     }
 
+    [EnableRateLimiting("AuthStrict")]
     [HttpPost("forgot-password")]
     public async Task<ActionResult<ApiResponse<object>>> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
-        var (success, token, errors) = await _identityService.ForgotPasswordAsync(request.Email);
-        if (!success)
-        {
-            return BadRequest(new ApiErrorResponse { StatusCode = 400, Code = "FORGOT_PASSWORD_FAILED", Message = "Yêu cầu đặt lại mật khẩu thất bại.", Errors = new Dictionary<string, string[]> { { "Identity", errors } } });
-        }
-
-        // In production, token is sent via email. For MVP demo/dev, we return the token
-        return Ok(ApiResponse<object>.Ok(new { Message = "Mã xác thực đã được gửi về email của bạn.", ResetToken = token }));
+        await _identityService.ForgotPasswordAsync(request.Email);
+        return Ok(ApiResponse<object>.Ok(new { Message = "Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi về email của bạn." }));
     }
 
+    [EnableRateLimiting("AuthStrict")]
     [HttpPost("reset-password")]
     public async Task<ActionResult<ApiResponse<object>>> ResetPassword([FromBody] ResetPasswordRequest request)
     {

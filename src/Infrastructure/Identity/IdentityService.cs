@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Application.Common.Interfaces;
 using Application.Common.Models;
@@ -6,6 +7,7 @@ using Domain.Enums;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Infrastructure.Identity;
 
@@ -15,17 +17,26 @@ public class IdentityService : IIdentityService
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly AppDbContext _context;
     private readonly IJwtService _jwtService;
+    private readonly IEmailService _emailService;
+    private readonly IConfiguration _configuration;
+    private readonly ICacheService _cache;
 
     public IdentityService(
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole> roleManager,
         AppDbContext context,
-        IJwtService jwtService)
+        IJwtService jwtService,
+        IEmailService emailService,
+        IConfiguration configuration,
+        ICacheService cache)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _context = context;
         _jwtService = jwtService;
+        _emailService = emailService;
+        _configuration = configuration;
+        _cache = cache;
     }
 
     public async Task<(bool Success, string[] Errors)> RegisterUserAsync(string email, string password, string firstName, string lastName, Role role)
@@ -38,19 +49,27 @@ public class IdentityService : IIdentityService
 
         var result = await _userManager.CreateAsync(applicationUser, password);
 
-        if (result.Succeeded)
+        if (!result.Succeeded)
         {
-            // Create role if it doesn't exist
+            var filteredErrors = result.Errors
+                .Select(e => e.Code.Contains("Duplicate", StringComparison.OrdinalIgnoreCase)
+                    ? "Không thể hoàn tất đăng ký với thông tin này."
+                    : e.Description)
+                .Distinct()
+                .ToArray();
+            return (false, filteredErrors);
+        }
+
+        try
+        {
             var roleString = role.ToString();
             if (!await _roleManager.RoleExistsAsync(roleString))
             {
                 await _roleManager.CreateAsync(new IdentityRole(roleString));
             }
 
-            // Assign role
             await _userManager.AddToRoleAsync(applicationUser, roleString);
 
-            // Create pure domain user
             var domainUser = new User
             {
                 IdentityId = applicationUser.Id,
@@ -65,8 +84,11 @@ public class IdentityService : IIdentityService
 
             return (true, Array.Empty<string>());
         }
-
-        return (false, result.Errors.Select(e => e.Description).ToArray());
+        catch
+        {
+            await _userManager.DeleteAsync(applicationUser);
+            return (false, new[] { "Không thể hoàn tất đăng ký tài khoản. Vui lòng thử lại." });
+        }
     }
 
     public async Task<(bool Success, AuthResponse? AuthResponse, string[] Errors)> LoginAsync(string email, string password)
@@ -79,7 +101,7 @@ public class IdentityService : IIdentityService
 
         if (await _userManager.IsLockedOutAsync(applicationUser))
         {
-            return (false, null, new[] { "Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau 15 phút." });
+            return (false, null, new[] { "Tài khoản tạm thời bị khóa. Vui lòng thử lại sau." });
         }
 
         if (await _userManager.CheckPasswordAsync(applicationUser, password))
@@ -94,13 +116,18 @@ public class IdentityService : IIdentityService
                 return (false, null, new[] { "Không tìm thấy hồ sơ người dùng." });
             }
 
+            if (domainUser.IsSuspended)
+            {
+                return (false, null, new[] { "Tài khoản đã bị tạm khóa bởi quản trị viên." });
+            }
+
             var adminPermissions = new List<string>();
             string? adminRoleName = null;
             if (domainUser.Role == Role.Admin)
             {
-                if (domainUser.AdminRoleId == null)
+                if (domainUser.AdminRoleId == null || (domainUser.AdminRole != null && domainUser.AdminRole.IsActive && domainUser.AdminRole.PermissionsJson.Contains("\"*\"")))
                 {
-                    adminRoleName = "SuperAdmin";
+                    adminRoleName = domainUser.AdminRole?.Name ?? "SuperAdmin";
                     adminPermissions = new List<string> { "cms", "crm", "analytics", "users", "settings" };
                 }
                 else if (domainUser.AdminRole != null && domainUser.AdminRole.IsActive)
@@ -119,7 +146,13 @@ public class IdentityService : IIdentityService
                 LastName = domainUser.LastName,
                 AdminRoleName = adminRoleName,
                 AdminPermissions = adminPermissions,
-                Token = _jwtService.GenerateToken(domainUser.Id.ToString(), domainUser.Email, domainUser.FirstName, domainUser.LastName, domainUser.Role)
+                Token = _jwtService.GenerateToken(
+                    domainUser.Id.ToString(),
+                    domainUser.Email,
+                    domainUser.FirstName,
+                    domainUser.LastName,
+                    domainUser.Role,
+                    applicationUser.SecurityStamp)
             };
 
             return (true, authResponse, Array.Empty<string>());
@@ -134,12 +167,26 @@ public class IdentityService : IIdentityService
         var user = await _userManager.FindByEmailAsync(email);
         if (user == null)
         {
-            // Return success even if not found to avoid user enumeration
+            return (true, null, Array.Empty<string>());
+        }
+
+        var domainUser = await _context.DomainUsers.AsNoTracking().FirstOrDefaultAsync(u => u.IdentityId == user.Id);
+        if (domainUser?.IsSuspended == true)
+        {
             return (true, null, Array.Empty<string>());
         }
 
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        return (true, token, Array.Empty<string>());
+        var baseUrl = (_configuration["Frontend:BaseUrl"] ?? "https://nash.norva.id.vn").TrimEnd('/');
+        var resetUrl = $"{baseUrl}/reset-password?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
+        var encodedUrl = WebUtility.HtmlEncode(resetUrl);
+
+        await _emailService.SendEmailAsync(
+            email,
+            "[NASH] Đặt lại mật khẩu tài khoản",
+            $"<p>Xin chào,</p><p>Bạn vừa yêu cầu đặt lại mật khẩu trên NASH. Nhấn vào liên kết bên dưới để tạo mật khẩu mới (hiệu lực 30 phút):</p><p><a href=\"{encodedUrl}\">Đặt lại mật khẩu</a></p><p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.</p>");
+
+        return (true, null, Array.Empty<string>());
     }
 
     public async Task<(bool Success, string[] Errors)> ResetPasswordAsync(string email, string token, string newPassword)
@@ -147,12 +194,18 @@ public class IdentityService : IIdentityService
         var user = await _userManager.FindByEmailAsync(email);
         if (user == null)
         {
-            return (false, new[] { "Không tìm thấy người dùng." });
+            return (false, new[] { "Mã xác thực hoặc email không hợp lệ." });
         }
 
         var result = await _userManager.ResetPasswordAsync(user, token, newPassword);
         if (result.Succeeded)
         {
+            await _userManager.UpdateSecurityStampAsync(user);
+            var domainUser = await _context.DomainUsers.AsNoTracking().FirstOrDefaultAsync(u => u.IdentityId == user.Id);
+            if (domainUser != null)
+            {
+                _cache.Remove($"auth:stamp:{domainUser.Id}");
+            }
             return (true, Array.Empty<string>());
         }
 
@@ -176,6 +229,8 @@ public class IdentityService : IIdentityService
         var result = await _userManager.ChangePasswordAsync(appUser, currentPassword, newPassword);
         if (result.Succeeded)
         {
+            await _userManager.UpdateSecurityStampAsync(appUser);
+            _cache.Remove($"auth:stamp:{domainUser.Id}");
             return (true, Array.Empty<string>());
         }
 

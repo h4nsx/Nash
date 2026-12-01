@@ -1,3 +1,4 @@
+using Application.Common.Models;
 using Domain.Enums;
 
 namespace Application.Common.Interfaces;
@@ -20,6 +21,7 @@ public interface IWorkService
     Task<(bool Success, string[] Errors)> SubmitReviewAsync(Guid contractId, ReviewDto request, string reviewerId);
     
     // Contracts query
+    Task<PagedItems<AdminContractSummaryDto>> GetAdminContractsAsync(string? status = null, string? search = null, int page = 1, int pageSize = 100);
     Task<List<ContractDto>> GetUserContractsAsync(string userId, string? role = null);
     Task<ContractDto?> GetContractByIdAsync(Guid contractId, string userId);
     Task<List<MilestoneDto>> GetContractMilestonesAsync(Guid contractId, string userId);
@@ -27,6 +29,19 @@ public interface IWorkService
     // Notifications
     Task<List<NotificationDto>> GetUserNotificationsAsync(string userId);
     Task<(bool Success, string[] Errors)> MarkNotificationAsReadAsync(Guid notificationId, string userId);
+}
+
+public class AdminContractSummaryDto
+{
+    public Guid Id { get; set; }
+    public string ProjectTitle { get; set; } = string.Empty;
+    public string ClientEmail { get; set; } = string.Empty;
+    public string FreelancerEmail { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class ContractDto
@@ -43,6 +58,7 @@ public class ContractDto
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public ContractStatus Status { get; set; }
+    public string ContractContentHtml { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public List<MilestoneDto> Milestones { get; set; } = new();
     public List<ReviewItemDto> Reviews { get; set; } = new();

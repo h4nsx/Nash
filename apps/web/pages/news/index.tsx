@@ -17,8 +17,11 @@ interface ArticleSummary {
 
 export const getStaticProps: GetStaticProps<{ initialArticles: ArticleSummary[] }> = async () => {
   try {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
-    const res = await fetch(`${apiBase}/cms/articles`);
+    const serverOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/$/, '');
+    const apiBase = serverOrigin
+      ? `${serverOrigin}/api/v1`
+      : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+    const res = await fetch(`${apiBase}/cms/articles`, { signal: AbortSignal.timeout(4000) });
     if (res.ok) {
       const json = (await res.json()) as { success?: boolean; data?: ArticleSummary[] };
       if (json.success && json.data) {
@@ -37,6 +40,7 @@ export default function NewsListPage({ initialArticles }: { initialArticles: Art
   const pageSize = 9;
 
   useEffect(() => {
+    if (initialArticles.length > 0) return;
     apiGetCached<ArticleSummary[]>('/cms/articles', 300_000, {
       staleWhileRevalidate: true,
       persistPublic: true,
@@ -45,7 +49,7 @@ export default function NewsListPage({ initialArticles }: { initialArticles: Art
         if (res.success && res.data) setArticles(res.data);
       })
       .catch(() => {});
-  }, []);
+  }, [initialArticles.length]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 space-y-8">

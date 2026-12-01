@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { sanitizeHtml } from '@/lib/sanitize';
 import { Contract } from './index';
 import { ArrowLeft, Printer, ShieldCheck, CheckCircle2, Building, User, Calendar, FileText, Star, MessageSquare } from 'lucide-react';
 
@@ -248,6 +249,16 @@ export default function ContractDetailPage() {
                   <li>Mọi tranh chấp (nếu có) sẽ được giải quyết trước hết dựa trên lịch sử nộp bài và tiêu chuẩn nghiệm thu trên hệ thống.</li>
                 </ul>
               </div>
+
+              {contract.contractContentHtml && (
+                <div>
+                  <h3 className="font-bold text-sm mb-2 text-foreground">ĐIỀU 5: NỘI DUNG THỎA THUẬN ĐÃ KÝ GIỮA HAI BÊN</h3>
+                  <div
+                    className="prose prose-xs max-w-none rounded-lg border border-border bg-surface-subtle p-4 text-xs text-text-secondary leading-relaxed"
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(contract.contractContentHtml) }}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Signature Section */}

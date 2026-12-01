@@ -17,7 +17,7 @@ public class JwtService : IJwtService
         _configuration = configuration;
     }
 
-    public string GenerateToken(string userId, string email, string firstName, string lastName, Role role)
+    public string GenerateToken(string userId, string email, string firstName, string lastName, Role role, string? securityStamp = null)
     {
         var secret = _configuration["Jwt:Secret"] ?? throw new InvalidOperationException("JWT Secret is missing.");
         var issuer = _configuration["Jwt:Issuer"] ?? "nash-api";
@@ -26,7 +26,7 @@ public class JwtService : IJwtService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, userId),
             new Claim(JwtRegisteredClaimNames.Email, email),
@@ -36,6 +36,10 @@ public class JwtService : IJwtService
             new Claim(ClaimTypes.GivenName, firstName),
             new Claim(ClaimTypes.Surname, lastName)
         };
+        if (!string.IsNullOrWhiteSpace(securityStamp))
+        {
+            claims.Add(new Claim("sstamp", securityStamp));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,

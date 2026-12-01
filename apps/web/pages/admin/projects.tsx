@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { AdminLayout } from '@/components/admin/AdminLayout';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { apiClient, ApiException } from '@/lib/api/client';
 import {
   FolderKanban,
@@ -113,7 +113,7 @@ export default function AdminProjectsPage() {
     }
   };
 
-  const paged = projects.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const paged = paginateItems(projects, page, PAGE_SIZE);
 
   return (
     <AdminLayout requiredPermission="cms">
@@ -180,7 +180,7 @@ export default function AdminProjectsPage() {
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setStatusFilter(tab.key)}
+                  onClick={() => { setStatusFilter(tab.key); setPage(1); }}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
                     statusFilter === tab.key
                       ? 'bg-primary text-white border-primary'
@@ -197,7 +197,7 @@ export default function AdminProjectsPage() {
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                 placeholder="Tìm tiêu đề, danh mục, email Client..."
                 className="w-full pl-8 pr-3 py-1.5 text-xs border border-border rounded-lg focus:border-primary focus:outline-none"
               />

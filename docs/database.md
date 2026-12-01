@@ -6,13 +6,14 @@ PostgreSQL is the primary relational store; EF Core manages mappings and migrati
 `users`, `freelancer_profiles`, `client_profiles`, `skills`, `skill_categories`, `skill_tests`, `skill_test_attempts`, `verified_skills`, `projects`, `project_skill_requirements`, `matches`, `invitations`, `contract_drafts`, `contracts`, `milestones`, `reviews`, `media`, `cms_pages`, `cms_posts`, `notifications`, `audit_logs`.
 
 ## Important constraints/indexes
-- Unique skill slug.
-- Active verified-skill uniqueness as product rules require.
-- Match indexes by project/score/status and retain generation/score version.
-- Invitation lookup by freelancer/client/status.
-- Contract draft unique `(invitation_id, version)`.
-- Milestone ordering unique per contract.
-- Concurrency tokens for mutable workflow records.
+- Unique `Users(IdentityId)` and `Users(Email)`, plus `IsSuspended` flag.
+- Partial unique `VerifiedSkills(UserId, SkillId) WHERE "Status" = 0` and unique `VerifiedSkills(SkillTestAttemptId)`.
+- Partial unique `SkillTestAttempts(UserId, SkillTestId) WHERE "Status" = 1` (`InProgress`).
+- Partial unique `Contracts(ProjectId) WHERE "Status" = 1` (`Active`) and unique `Contracts(AcceptedDraftId)`.
+- Unique `ContractDrafts(InvitationId, VersionNumber)`, `ProjectSkillRequirements(ProjectId, SkillId)`, and `Reviews(ContractId, ReviewerId)`.
+- Unique `PaymentTransactions(TransactionCode)` and partial unique `PaymentTransactions(MilestoneId) WHERE "Status" IN ('Pending', 'PendingVerification')`.
+- PostgreSQL `xmin` optimistic concurrency tokens on `Project`, `Invitation`, `ContractDraft`, `Contract`, `Milestone`, `PaymentTransaction`, `SkillTestAttempt`, and `VerifiedSkill`.
+- `DeleteBehavior.Restrict` on `Skill` -> `SkillTests`, `VerifiedSkills`, `ProjectSkillRequirements` to preserve historical records.
 
 Never calculate historical match scores from current profile data. Persist score, score version, reasons and generation timestamp; retain additional snapshot data when required for reproducibility.
 
