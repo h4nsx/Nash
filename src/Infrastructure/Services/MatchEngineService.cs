@@ -53,11 +53,11 @@ public class MatchEngineService : IMatchEngineService
 
         var utcNow = DateTime.UtcNow;
 
-        var dismissedIds = await _context.Matches
+        var dismissedIds = (await _context.Matches
             .AsNoTracking()
             .Where(m => m.ProjectId == projectId && m.Status == MatchStatus.Dismissed)
-            .Select(m => m.FreelancerId)
-            .ToHashSetAsync();
+            .Select(m => m.FreelancerId)    
+            .ToListAsync()).ToHashSet();
 
         var mandatorySkillIds = project.SkillRequirements
             .Where(r => r.IsMandatory)

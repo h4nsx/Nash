@@ -5,6 +5,7 @@ using Domain.Enums;
 using FluentAssertions;
 using Infrastructure.Services;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace IntegrationTests;

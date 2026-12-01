@@ -663,7 +663,7 @@ public class SkillService : ISkillService
                 UserEmail = a.User != null ? a.User.Email : "N/A",
                 SkillName = a.SkillTest != null && a.SkillTest.Skill != null ? a.SkillTest.Skill.Name : "N/A",
                 TestVersion = a.SkillTest != null ? a.SkillTest.Version : "0",
-                Score = a.Score ?? 0,
+                Score = a.Score,
                 Passed = a.Status == AttemptStatus.Passed,
                 Status = a.Status.ToString(),
                 StartedAt = a.StartedAt,

@@ -101,11 +101,11 @@ public class ProjectService : IProjectService
                 .ToList();
 
             var requestedSkillIds = distinctReqs.Select(r => r.SkillId).ToList();
-            var activeSkillIds = await _context.Skills
+            var activeSkillIds = (await _context.Skills
                 .AsNoTracking()
                 .Where(s => requestedSkillIds.Contains(s.Id) && s.IsActive)
                 .Select(s => s.Id)
-                .ToHashSetAsync();
+                .ToListAsync()).ToHashSet();
 
             foreach (var req in distinctReqs)
             {
