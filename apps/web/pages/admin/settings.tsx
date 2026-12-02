@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { apiClient, apiUploadFile, ApiException } from '@/lib/api/client';
-import { Save, Globe, Mail, Image as ImageIcon, Layout, Send, Loader2, Upload } from 'lucide-react';
+import { Save, Globe, Mail, Image as ImageIcon, Layout, Send, Loader2, Upload, Activity } from 'lucide-react';
 
 export default function AdminSettingsPage() {
-  const [tab, setTab] = useState<'seo' | 'footer' | 'branding' | 'smtp'>('seo');
+  const [tab, setTab] = useState<'seo' | 'footer' | 'branding' | 'smtp' | 'system'>('seo');
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -111,6 +111,7 @@ export default function AdminSettingsPage() {
             { id: 'footer', label: 'Thông tin Footer', icon: Layout },
             { id: 'branding', label: 'Icon', icon: ImageIcon },
             { id: 'smtp', label: 'Máy chủ Email (SMTP)', icon: Mail },
+            { id: 'system', label: 'Hệ thống (Keep-Alive)', icon: Activity },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -270,6 +271,39 @@ export default function AdminSettingsPage() {
                   <button type="button" onClick={handleSmtpTest} disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg border border-primary text-primary px-3.5 py-2 text-xs font-semibold hover:bg-primary-soft cursor-pointer">
                     <Send className="h-3.5 w-3.5" />
                     Gửi email test
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === 'system' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-subtle p-4">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-foreground">Giữ máy chủ luôn hoạt động (Keep-Alive Pinger)</h3>
+                    <p className="text-xs text-text-secondary">
+                      Khi bật, GitHub Actions sẽ ping <code className="font-mono text-primary">/health</code> mỗi 12 phút để Render không tự ngủ. Tắt đi nếu bạn muốn Render tự ngủ sau 15 phút để tiết kiệm 750 giờ miễn phí/tháng.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings['System:KeepAliveEnabled'] !== 'false'}
+                    onClick={() =>
+                      setVal(
+                        'System:KeepAliveEnabled',
+                        settings['System:KeepAliveEnabled'] === 'false' ? 'true' : 'false'
+                      )
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      settings['System:KeepAliveEnabled'] !== 'false' ? 'bg-primary' : 'bg-border-strong'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        settings['System:KeepAliveEnabled'] !== 'false' ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
                   </button>
                 </div>
               </div>
