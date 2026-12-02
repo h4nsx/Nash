@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Check Keep-Alive setting and ping /health
         env:
-          API_ORIGIN: ${{ vars.API_ORIGIN || 'https://nash-api.onrender.com' }}
+          API_ORIGIN: ${{ vars.API_ORIGIN || 'https://nash-7ktk.onrender.com' }}
         run: |
           status_json=$(curl -fsS --max-time 15 "${API_ORIGIN}/api/v1/meta/keep-alive" || echo '{"data":{"enabled":false}}')
           enabled=$(echo "$status_json" | grep -o '"enabled":[a-z]*' | head -n1 | cut -d: -f2)

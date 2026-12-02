@@ -48,7 +48,11 @@ export default function LoginPage() {
       });
 
       if (res.success && res.data) {
-        // Save user profile summary to global auth state (JWT remains exclusively in HttpOnly cookie)
+        if (res.data.token) {
+          localStorage.setItem('nash_token', res.data.token);
+          const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+          document.cookie = `X-Access-Token=${encodeURIComponent(res.data.token)}; path=/; max-age=86400; SameSite=Lax${secureFlag}`;
+        }
         login(res.data);
 
         // Redirect based on role with strict open-redirect guard
