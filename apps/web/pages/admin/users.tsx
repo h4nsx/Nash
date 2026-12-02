@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { AdminLayout } from '@/components/admin/AdminLayout';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { Users, UserCheck, Briefcase, ShieldCheck, Search, Trash2, Eye, X, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -142,7 +142,7 @@ export default function AdminUsersPage() {
               {(['All', 'Freelancer', 'Client', 'Admin'] as const).map((r) => (
                 <button
                   key={r}
-                  onClick={() => setRoleFilter(r)}
+                  onClick={() => { setRoleFilter(r); setPage(1); }}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                     roleFilter === r ? 'bg-primary text-white' : 'bg-surface-subtle text-text-secondary hover:text-foreground'
                   }`}
@@ -156,7 +156,7 @@ export default function AdminUsersPage() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                 placeholder="Tìm theo tên, email, công ty..."
                 className="w-full rounded-lg border border-border bg-surface-subtle py-1.5 pl-8 pr-3 text-xs focus:border-primary focus:outline-none"
               />
@@ -178,9 +178,7 @@ export default function AdminUsersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filtered
-                    .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-                    .map((u) => {
+                  {paginateItems(filtered, page, PAGE_SIZE).map((u) => {
                     const initial = (u.firstName?.[0] || u.lastName?.[0] || 'U').toUpperCase();
                     return (
                       <tr key={u.id} className="hover:bg-surface-subtle/50">

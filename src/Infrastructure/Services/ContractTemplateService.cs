@@ -8,10 +8,12 @@ namespace Infrastructure.Services;
 public class ContractTemplateService : IContractTemplateService
 {
     private readonly AppDbContext _context;
+    private readonly IHtmlSanitizerService? _sanitizer;
 
-    public ContractTemplateService(AppDbContext context)
+    public ContractTemplateService(AppDbContext context, IHtmlSanitizerService? sanitizer = null)
     {
         _context = context;
+        _sanitizer = sanitizer;
     }
 
     public async Task<List<ContractTemplateDto>> GetAllTemplatesAsync()
@@ -63,7 +65,7 @@ public class ContractTemplateService : IContractTemplateService
         var template = new ContractTemplate
         {
             Name = request.Name,
-            ContentHtml = request.ContentHtml,
+            ContentHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContentHtml) : request.ContentHtml,
             ContentJson = request.ContentJson,
             IsActive = request.IsActive,
             CreatedAt = DateTime.UtcNow,
@@ -82,11 +84,22 @@ public class ContractTemplateService : IContractTemplateService
         if (template == null) return (false, new[] { "Không tìm thấy mẫu hợp đồng." });
 
         template.Name = request.Name;
-        template.ContentHtml = request.ContentHtml;
+        template.ContentHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContentHtml) : request.ContentHtml;
         template.ContentJson = request.ContentJson;
         template.IsActive = request.IsActive;
         template.UpdatedAt = DateTime.UtcNow;
 
+        await _context.SaveChangesAsync();
+
+        return (true, Array.Empty<string>());
+    }
+
+    public async Task<(bool Found, string[] Errors)> DeleteTemplateAsync(Guid templateId)
+    {
+        var template = await _context.ContractTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        if (template == null) return (false, new[] { "Không tìm thấy mẫu hợp đồng." });
+
+        _context.ContractTemplates.Remove(template);
         await _context.SaveChangesAsync();
 
         return (true, Array.Empty<string>());

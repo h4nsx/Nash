@@ -7,7 +7,7 @@ const RichTextEditor = dynamic(
   { ssr: false }
 );
 import { SelectField } from '@/components/ui/SelectField';
-import { Pagination } from '@/components/ui/Pagination';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { Mail, Tag, Users, FileCode2, Send, Trash2, Edit2, Save, Loader2, X } from 'lucide-react';
 
@@ -207,9 +207,7 @@ export default function AdminCrmPage() {
           <>
             {tab === 'inquiries' && (
               <div className="space-y-3">
-                {inquiries
-                  .slice((inquiriesPage - 1) * CRM_PAGE_SIZE, inquiriesPage * CRM_PAGE_SIZE)
-                  .map((inq) => (
+                {paginateItems(inquiries, inquiriesPage, CRM_PAGE_SIZE).map((inq) => (
                   <div key={inq.id} className="rounded-xl border border-border bg-surface p-5 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -269,6 +267,9 @@ export default function AdminCrmPage() {
                 {inquiries.length === 0 && (
                   <div className="rounded-xl border border-border bg-surface p-10 text-center text-xs text-text-muted">Chưa có liên hệ nào.</div>
                 )}
+                {inquiries.length > CRM_PAGE_SIZE && (
+                  <Pagination page={inquiriesPage} total={inquiries.length} pageSize={CRM_PAGE_SIZE} onPageChange={setInquiriesPage} />
+                )}
               </div>
             )}
 
@@ -299,10 +300,8 @@ export default function AdminCrmPage() {
                   </button>
                 </form>
 
-                <div className="rounded-xl border border-border bg-surface divide-y divide-border">
-                  {topics
-                    .slice((topicsPage - 1) * CRM_PAGE_SIZE, topicsPage * CRM_PAGE_SIZE)
-                    .map((t) => (
+                <div className="rounded-xl border border-border bg-surface divide-y divide-border h-fit">
+                  {paginateItems(topics, topicsPage, CRM_PAGE_SIZE).map((t) => (
                     <div key={t.id} className="p-4 flex items-center justify-between gap-2">
                       <div>
                         <div className="text-xs font-bold">{t.name}</div>
@@ -314,6 +313,11 @@ export default function AdminCrmPage() {
                       </div>
                     </div>
                   ))}
+                  {topics.length > CRM_PAGE_SIZE && (
+                    <div className="px-4 pb-4">
+                      <Pagination page={topicsPage} total={topics.length} pageSize={CRM_PAGE_SIZE} onPageChange={setTopicsPage} />
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -345,8 +349,8 @@ export default function AdminCrmPage() {
                   </button>
                 </form>
 
-                <div className="rounded-xl border border-border bg-surface divide-y divide-border">
-                  {ccList.map((c) => (
+                <div className="rounded-xl border border-border bg-surface divide-y divide-border h-fit">
+                  {paginateItems(ccList, ccPage, CRM_PAGE_SIZE).map((c) => (
                     <div key={c.id} className="p-4 flex items-center justify-between gap-2">
                       <div>
                         <div className="text-xs font-bold">{c.name} ({c.department || 'Chung'})</div>
@@ -358,6 +362,11 @@ export default function AdminCrmPage() {
                       </div>
                     </div>
                   ))}
+                  {ccList.length > CRM_PAGE_SIZE && (
+                    <div className="px-4 pb-4">
+                      <Pagination page={ccPage} total={ccList.length} pageSize={CRM_PAGE_SIZE} onPageChange={setCcPage} />
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -365,9 +374,7 @@ export default function AdminCrmPage() {
             {tab === 'templates' && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {templates
-                    .slice((templatesPage - 1) * CRM_PAGE_SIZE, templatesPage * CRM_PAGE_SIZE)
-                    .map((tpl) => (
+                  {paginateItems(templates, templatesPage, CRM_PAGE_SIZE).map((tpl) => (
                     <div key={tpl.id} className="rounded-xl border border-border bg-surface p-4 flex items-start justify-between gap-2">
                       <div>
                         <div className="text-xs font-bold">{tpl.name}</div>
@@ -377,6 +384,9 @@ export default function AdminCrmPage() {
                     </div>
                   ))}
                 </div>
+                {templates.length > CRM_PAGE_SIZE && (
+                  <Pagination page={templatesPage} total={templates.length} pageSize={CRM_PAGE_SIZE} onPageChange={setTemplatesPage} />
+                )}
 
                 {editTpl && (
                   <form
@@ -439,10 +449,8 @@ export default function AdminCrmPage() {
             <input type="text" required value={replySubject} onChange={(e) => setReplySubject(e.target.value)} placeholder="Tiêu đề Email" className="w-full rounded-lg border border-border px-3 py-2 text-xs" />
             <div>
               <div className="text-xs font-semibold mb-1.5">Chọn CC từ danh bạ:</div>
-              <div className="flex flex-wrap gap-2">
-                {ccList
-                  .slice((ccPage - 1) * CRM_PAGE_SIZE, ccPage * CRM_PAGE_SIZE)
-                  .map((c) => {
+              <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto">
+                {ccList.map((c) => {
                   const active = selectedCc.includes(c.email);
                   return (
                     <button

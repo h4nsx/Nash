@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { apiClient } from '@/lib/api/client';
+import { sanitizeHtml } from '@/lib/sanitize';
 
 export default function PrivacyPage() {
   const [page, setPage] = useState<{ title: string; contentHtml: string; seoTitle?: string } | null>(null);
@@ -16,7 +17,7 @@ export default function PrivacyPage() {
       <Head><title>{page?.seoTitle || 'Chính sách bảo mật'} | NASH</title></Head>
       <h1 className="text-3xl font-bold">{page?.title || 'Chính sách bảo mật'}</h1>
       {page ? (
-        <div className="prose prose-sm max-w-none text-foreground" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
+        <div className="prose prose-sm max-w-none text-foreground" dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.contentHtml) }} />
       ) : (
         <p className="text-sm text-text-muted">Nội dung đang được cập nhật từ CMS (slug: privacy).</p>
       )}

@@ -1,3 +1,4 @@
+using Application.Common.Models;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -11,9 +12,9 @@ public interface IProjectService
     Task<(bool Success, string[] Errors)> RemoveSkillRequirementAsync(Guid projectId, Guid skillId, string clientId);
     Task<(bool Success, string[] Errors)> PublishProjectAsync(Guid projectId, string clientId);
     Task<(bool Success, string[] Errors)> CloseProjectAsync(Guid projectId, string clientId);
-    Task<ProjectDto?> GetProjectByIdAsync(Guid projectId);
+    Task<ProjectDto?> GetProjectByIdAsync(Guid projectId, string? callerUserId = null, string? callerRole = null);
     Task<List<ProjectDto>> GetClientProjectsAsync(string clientId);
-    Task<List<ProjectDto>> GetPublishedProjectsAsync();
+    Task<PagedItems<ProjectDto>> GetPublishedProjectsAsync(string? skill = null, string? search = null, int page = 1, int pageSize = 100);
     Task<List<AdminProjectDto>> GetAllProjectsForAdminAsync(int? status = null, string? search = null);
     Task<(bool Success, string[] Errors)> AdminCloseProjectAsync(Guid projectId);
 }

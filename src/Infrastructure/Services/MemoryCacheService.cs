@@ -7,13 +7,22 @@ namespace Infrastructure.Services;
 
 public sealed class MemoryCacheService : ICacheService
 {
+    private const int StripeCount = 64;
     private readonly IMemoryCache _cache;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+    private readonly SemaphoreSlim[] _stripes = Enumerable.Range(0, StripeCount)
+        .Select(_ => new SemaphoreSlim(1, 1))
+        .ToArray();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _groupTokens = new();
 
     public MemoryCacheService(IMemoryCache cache)
     {
         _cache = cache;
+    }
+
+    private SemaphoreSlim GetStripe(string key)
+    {
+        var hash = StringComparer.Ordinal.GetHashCode(key);
+        return _stripes[(hash & 0x7FFFFFFF) % StripeCount];
     }
 
     public async Task<T> GetOrCreateAsync<T>(
@@ -29,7 +38,7 @@ public sealed class MemoryCacheService : ICacheService
             return existing;
         }
 
-        var semaphore = _locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        var semaphore = GetStripe(key);
         await semaphore.WaitAsync(cancellationToken);
         try
         {
@@ -55,6 +64,21 @@ public sealed class MemoryCacheService : ICacheService
         {
             semaphore.Release();
         }
+    }
+
+    public T? Get<T>(string key)
+    {
+        return _cache.TryGetValue(key, out T? value) ? value : default;
+    }
+
+    public void Set<T>(string key, T value, TimeSpan ttl, int size = 1)
+    {
+        var options = new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = ttl,
+            Size = Math.Max(1, size)
+        };
+        _cache.Set(key, value, options);
     }
 
     public void Remove(string key) => _cache.Remove(key);

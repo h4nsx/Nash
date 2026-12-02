@@ -6,7 +6,7 @@ public interface IHandshakeService
 {
     Task<(bool Success, Guid InvitationId, string[] Errors)> SendInvitationAsync(SendInvitationDto request, string senderId);
     Task<(bool Success, string[] Errors)> CounterOfferAsync(Guid invitationId, CounterOfferDto request, string userId);
-    Task<(bool Success, string[] Errors)> AcceptInvitationAsync(Guid invitationId, string userId);
+    Task<(bool Success, string[] Errors)> AcceptInvitationAsync(Guid invitationId, string userId, Guid? expectedDraftId = null, int? expectedVersionNumber = null);
     Task<(bool Success, string[] Errors)> DeclineInvitationAsync(Guid invitationId, string userId);
     
     // Queries
@@ -64,4 +64,10 @@ public class CounterOfferDto
     public DateTime ProposedEndDate { get; set; }
     public string ContractContentHtml { get; set; } = string.Empty;
     public string ContractContentJson { get; set; } = string.Empty;
+}
+
+public class AcceptInvitationDto
+{
+    public Guid? ExpectedDraftId { get; set; }
+    public int? ExpectedVersionNumber { get; set; }
 }

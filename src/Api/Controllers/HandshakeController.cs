@@ -82,17 +82,21 @@ public class HandshakeController : ControllerBase
     }
 
     [HttpPost("invitations/{id}/accept")]
-    public async Task<ActionResult<ApiResponse<object>>> AcceptInvitation(Guid id)
+    public async Task<ActionResult<ApiResponse<object>>> AcceptInvitation(Guid id, [FromBody] AcceptInvitationDto? request = null)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId == null) return Unauthorized();
 
-        var (success, errors) = await _handshakeService.AcceptInvitationAsync(id, userId);
+        var (success, errors) = await _handshakeService.AcceptInvitationAsync(
+            id,
+            userId,
+            request?.ExpectedDraftId,
+            request?.ExpectedVersionNumber);
 
         if (!success)
         {
             var msg = errors.FirstOrDefault() ?? "Không thể chấp nhận lời mời.";
-            if (msg.Contains("hết hạn") || msg.Contains("đã hoàn thành") || msg.Contains("hợp đồng đang hoạt động"))
+            if (msg.Contains("hết hạn") || msg.Contains("đã hoàn thành") || msg.Contains("hợp đồng đang hoạt động") || msg.Contains("phiên bản"))
             {
                 return Conflict(new ApiErrorResponse { StatusCode = 409, Code = "INVITATION_STATE_CONFLICT", Message = msg });
             }

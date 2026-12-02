@@ -39,3 +39,9 @@ Thumbs.db
 TestResults/
 coverage/
 *.lcov
+
+# Local DB dumps & runtime uploads
+supabase_seed.sql
+*.sql.bak
+src/Api/wwwroot/uploads/*
+!src/Api/wwwroot/uploads/.gitkeep

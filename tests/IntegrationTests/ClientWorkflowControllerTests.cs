@@ -237,14 +237,14 @@ public class ClientWorkflowControllerTests
         public Task<(bool Success, string[] Errors)> CloseProjectAsync(Guid projectId, string clientId)
             => Task.FromResult(CloseResult);
 
-        public Task<ProjectDto?> GetProjectByIdAsync(Guid projectId)
+        public Task<ProjectDto?> GetProjectByIdAsync(Guid projectId, string? callerUserId = null, string? callerRole = null)
             => Task.FromResult<ProjectDto?>(null);
 
         public Task<List<ProjectDto>> GetClientProjectsAsync(string clientId)
             => Task.FromResult(new List<ProjectDto>());
 
-        public Task<List<ProjectDto>> GetPublishedProjectsAsync()
-            => Task.FromResult(new List<ProjectDto>());
+        public Task<PagedItems<ProjectDto>> GetPublishedProjectsAsync(string? skill = null, string? search = null, int page = 1, int pageSize = 100)
+            => Task.FromResult(new PagedItems<ProjectDto>(new List<ProjectDto>(), 0, page, pageSize));
 
         public Task<List<AdminProjectDto>> GetAllProjectsForAdminAsync(int? status = null, string? search = null)
             => Task.FromResult(new List<AdminProjectDto>());
@@ -264,7 +264,7 @@ public class ClientWorkflowControllerTests
         public Task<(bool Success, string[] Errors)> CounterOfferAsync(Guid invitationId, CounterOfferDto request, string userId)
             => Task.FromResult(CounterResult);
 
-        public Task<(bool Success, string[] Errors)> AcceptInvitationAsync(Guid invitationId, string userId)
+        public Task<(bool Success, string[] Errors)> AcceptInvitationAsync(Guid invitationId, string userId, Guid? expectedDraftId = null, int? expectedVersionNumber = null)
             => Task.FromResult(AcceptResult);
 
         public Task<(bool Success, string[] Errors)> DeclineInvitationAsync(Guid invitationId, string userId)
@@ -279,13 +279,15 @@ public class ClientWorkflowControllerTests
 
     private sealed class StubUserService : IUserService
     {
-        public Task<List<UserDto>> GetAllUsersAsync() => Task.FromResult(new List<UserDto>());
-        public Task<(bool Success, string[] Errors)> UpdateUserAsync(Guid id, UpdateUserDto request) => Task.FromResult((true, Array.Empty<string>()));
-        public Task<(bool Success, string[] Errors)> DeleteUserAsync(Guid id) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<PagedItems<UserDto>> GetAllUsersAsync(int page = 1, int pageSize = 100) => Task.FromResult(new PagedItems<UserDto>(new List<UserDto>(), 0, page, pageSize));
+        public Task<(bool Success, string[] Errors)> UpdateUserAsync(Guid id, UpdateUserDto request, Guid? actorUserId = null) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<(bool Success, string[] Errors)> DeleteUserAsync(Guid id, Guid? actorUserId = null) => Task.FromResult((true, Array.Empty<string>()));
         public Task<FreelancerProfileDto?> GetFreelancerProfileAsync(string userId) => Task.FromResult<FreelancerProfileDto?>(null);
         public Task<(bool Success, string[] Errors)> UpdateFreelancerProfileAsync(string userId, UpdateFreelancerProfileDto request) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<(bool Success, string[] Errors)> UpdateAvailabilityAsync(string userId, bool isAvailable) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<(bool Success, string[] Errors)> UpdateBankingAsync(string userId, UpdateBankingDto request) => Task.FromResult((true, Array.Empty<string>()));
         public Task<PublicFreelancerDto?> GetPublicFreelancerByIdAsync(Guid freelancerId) => Task.FromResult<PublicFreelancerDto?>(null);
-        public Task<List<PublicFreelancerDto>> GetPublicFreelancersAsync(string? skill = null, string? search = null) => Task.FromResult(new List<PublicFreelancerDto>());
+        public Task<PagedItems<PublicFreelancerDto>> GetPublicFreelancersAsync(string? skill = null, string? search = null, int page = 1, int pageSize = 100) => Task.FromResult(new PagedItems<PublicFreelancerDto>(new List<PublicFreelancerDto>(), 0, page, pageSize));
         public Task<ClientProfileDto?> GetClientProfileAsync(string userId) => Task.FromResult<ClientProfileDto?>(new ClientProfileDto { CompanyName = "NASH Co" });
         public Task<(bool Success, string[] Errors)> UpdateClientProfileAsync(string userId, UpdateClientProfileDto request) => Task.FromResult((true, Array.Empty<string>()));
         public Task<PublicClientDto?> GetPublicClientByIdAsync(Guid clientId) => Task.FromResult<PublicClientDto?>(new PublicClientDto { CompanyName = "NASH Co" });
@@ -300,6 +302,7 @@ public class ClientWorkflowControllerTests
         });
         public Task<(bool Success, Guid TemplateId, string[] Errors)> CreateTemplateAsync(ContractTemplateDto request) => Task.FromResult((true, Guid.NewGuid(), Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> UpdateTemplateAsync(Guid templateId, ContractTemplateDto request) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<(bool Found, string[] Errors)> DeleteTemplateAsync(Guid templateId) => Task.FromResult((true, Array.Empty<string>()));
     }
 
     private sealed class StubWorkService : IWorkService
@@ -313,6 +316,7 @@ public class ClientWorkflowControllerTests
         public Task<(bool Success, string[] Errors)> CompleteContractAsync(Guid contractId, string clientId) => Task.FromResult((true, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> CancelContractAsync(Guid contractId, string reason, string userId) => Task.FromResult((true, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> SubmitReviewAsync(Guid contractId, ReviewDto request, string reviewerId) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<PagedItems<AdminContractSummaryDto>> GetAdminContractsAsync(string? status = null, string? search = null, int page = 1, int pageSize = 100) => Task.FromResult(new PagedItems<AdminContractSummaryDto>(new List<AdminContractSummaryDto>(), 0, page, pageSize));
         public Task<List<ContractDto>> GetUserContractsAsync(string userId, string? role = null) => Task.FromResult(new List<ContractDto>());
         public Task<ContractDto?> GetContractByIdAsync(Guid contractId, string userId) => Task.FromResult<ContractDto?>(null);
         public Task<List<MilestoneDto>> GetContractMilestonesAsync(Guid contractId, string userId) => Task.FromResult(new List<MilestoneDto>());
@@ -325,8 +329,10 @@ public class ClientWorkflowControllerTests
         public Task<(bool Success, PaymentQrDto? QrData, string[] Errors)> GenerateMilestonePaymentQrAsync(Guid milestoneId, string clientId) => Task.FromResult<(bool, PaymentQrDto?, string[])>((true, null, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> ProcessPayOsWebhookAsync(PayOsWebhookPayload payload) => Task.FromResult((true, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> ConfirmPaymentManuallyAsync(Guid milestoneId, string clientId) => Task.FromResult((true, Array.Empty<string>()));
-        public Task<List<PaymentTransactionDto>> GetUserTransactionsAsync(string userId, string? role = null) => Task.FromResult(new List<PaymentTransactionDto>());
-        public Task<List<AdminPaymentTransactionDto>> GetAllTransactionsForAdminAsync() => Task.FromResult(new List<AdminPaymentTransactionDto>());
+        public Task<(bool Success, string[] Errors)> ConfirmReceiptAsync(Guid milestoneId, string actorUserId, bool isAdmin) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<(bool Success, string[] Errors)> RejectReceiptAsync(Guid milestoneId, string actorUserId, string? reason, bool isAdmin) => Task.FromResult((true, Array.Empty<string>()));
+        public Task<PagedItems<PaymentTransactionDto>> GetUserTransactionsAsync(string userId, string? role = null, int page = 1, int pageSize = 100) => Task.FromResult(new PagedItems<PaymentTransactionDto>(new List<PaymentTransactionDto>(), 0, page, pageSize));
+        public Task<PagedItems<AdminPaymentTransactionDto>> GetAllTransactionsForAdminAsync(int page = 1, int pageSize = 100) => Task.FromResult(new PagedItems<AdminPaymentTransactionDto>(new List<AdminPaymentTransactionDto>(), 0, page, pageSize));
     }
 
     private sealed class StubStorageService : IStorageService

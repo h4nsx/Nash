@@ -56,10 +56,42 @@ export default function FreelancerEarningsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Completed' | 'Pending'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Completed' | 'PendingVerification' | 'Pending'>('all');
   const [receiptTx, setReceiptTx] = useState<EarningsTransaction | null>(null);
+  const [confirmingMilestoneId, setConfirmingMilestoneId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 10;
+
+  const handleConfirmReceipt = async (milestoneId: string) => {
+    try {
+      setConfirmingMilestoneId(milestoneId);
+      setError(null);
+      await apiClient(`/payments/milestones/${milestoneId}/confirm-receipt`, { method: 'POST' });
+      await fetchTransactions();
+    } catch (err: unknown) {
+      setError(err instanceof ApiException ? err.error.message : 'Không thể xác nhận đã nhận tiền.');
+    } finally {
+      setConfirmingMilestoneId(null);
+    }
+  };
+
+  const handleRejectReceipt = async (milestoneId: string) => {
+    const reason = window.prompt('Nhập ghi chú cho khách hàng (ví dụ: Chưa thấy tiền vào tài khoản):', '');
+    if (reason === null) return;
+    try {
+      setConfirmingMilestoneId(milestoneId);
+      setError(null);
+      await apiClient(`/payments/milestones/${milestoneId}/reject-receipt`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+      await fetchTransactions();
+    } catch (err: unknown) {
+      setError(err instanceof ApiException ? err.error.message : 'Không thể từ chối đối soát.');
+    } finally {
+      setConfirmingMilestoneId(null);
+    }
+  };
 
   const fetchTransactions = async () => {
     try {
@@ -85,7 +117,8 @@ export default function FreelancerEarningsPage() {
   }, []);
 
   const completedList = transactions.filter((t) => t.status === 'Completed');
-  const pendingList = transactions.filter((t) => t.status === 'Pending');
+  const pendingVerificationList = transactions.filter((t) => t.status === 'PendingVerification');
+  const pendingList = transactions.filter((t) => t.status === 'Pending' || t.status === 'PendingVerification');
   const totalEarnedVnd = completedList.reduce((sum, t) => sum + (t.amount || 0), 0);
   const pendingAmountVnd = pendingList.reduce((sum, t) => sum + (t.amount || 0), 0);
 
@@ -177,7 +210,8 @@ export default function FreelancerEarningsPage() {
             {[
               { key: 'all' as const, label: `Tất cả (${transactions.length})` },
               { key: 'Completed' as const, label: `Đã nhận (${completedList.length})` },
-              { key: 'Pending' as const, label: `Chờ xác nhận (${pendingList.length})` },
+              { key: 'PendingVerification' as const, label: `Chờ bạn xác nhận (${pendingVerificationList.length})` },
+              { key: 'Pending' as const, label: `Chờ thanh toán (${transactions.filter((t) => t.status === 'Pending').length})` },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -266,9 +300,13 @@ export default function FreelancerEarningsPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-3xs font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" /> Đã nhận
                         </span>
+                      ) : tx.status === 'PendingVerification' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-3xs font-semibold text-blue-700">
+                          <Clock className="h-3 w-3" /> Client đã CK · Chờ xác nhận
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-3xs font-semibold text-amber-700">
-                          <Clock className="h-3 w-3" /> Chờ đối soát
+                          <Clock className="h-3 w-3" /> Chờ thanh toán
                         </span>
                       )}
                     </td>
@@ -276,13 +314,35 @@ export default function FreelancerEarningsPage() {
                       {formatDateTime(tx.completedAt || tx.createdAt)}
                     </td>
                     <td className="p-3.5 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setReceiptTx(tx)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
-                      >
-                        <Printer className="h-3 w-3" /> Xem biên nhận
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {tx.status === 'PendingVerification' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={confirmingMilestoneId === tx.milestoneId}
+                              onClick={() => handleConfirmReceipt(tx.milestoneId)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-2xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              Xác nhận đã nhận tiền
+                            </button>
+                            <button
+                              type="button"
+                              disabled={confirmingMilestoneId === tx.milestoneId}
+                              onClick={() => handleRejectReceipt(tx.milestoneId)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-2xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                            >
+                              Chưa nhận
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setReceiptTx(tx)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
+                        >
+                          <Printer className="h-3 w-3" /> Xem biên nhận
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

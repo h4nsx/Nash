@@ -11,7 +11,7 @@ namespace Infrastructure.Identity;
 
 public static class DatabaseSeeder
 {
-    public static async Task SeedProductionDataAsync(IServiceProvider serviceProvider, IConfiguration configuration)
+    public static async Task SeedProductionDataAsync(IServiceProvider serviceProvider, IConfiguration configuration, bool isDevelopment = false)
     {
         using var scope = serviceProvider.CreateScope();
         var context = scope.ServiceProvider.GetService<AppDbContext>();
@@ -23,7 +23,7 @@ public static class DatabaseSeeder
 
         try
         {
-            // Skip if database is unavailable (e.g., IntegrationTests with Testcontainers or offline)
+            // Skip if database is unavailable (e.g., IntegrationTests without DB or offline)
             if (!await context.Database.CanConnectAsync())
                 return;
 
@@ -33,17 +33,6 @@ public static class DatabaseSeeder
                 .Where(t => t.CreatedAt < retentionCutoff)
                 .ExecuteDeleteAsync();
 
-            // Fast-path: if core seed data already exists, skip redundant startup checks
-            if (await context.Users.AsNoTracking().AnyAsync() &&
-                await context.SystemSettings.AsNoTracking().AnyAsync() &&
-                await context.Projects.AsNoTracking().AnyAsync())
-            {
-                return;
-            }
-
-            var defaultPassword = configuration["AdminSeed:Password"] ?? "admin123";
-            var adminEmail = configuration["AdminSeed:Email"] ?? "admin@gmail.com";
-
             // 1. Ensure Identity Roles
             foreach (var roleName in new[] { "Admin", "Freelancer", "Client" })
             {
@@ -51,20 +40,12 @@ public static class DatabaseSeeder
                     await roleManager.CreateAsync(new IdentityRole(roleName));
             }
 
-            // 2. Ensure the 3 core accounts exist with password "admin123"
-            var adminUser = await EnsureAccountAsync(
-                context, userManager, adminEmail, defaultPassword, "Admin", "NASH", Role.Admin);
-            var freelancerUser = await EnsureAccountAsync(
-                context, userManager, "freelancer@gmail.com", defaultPassword, "Tuấn Hùng", "Võ", Role.Freelancer);
-            var clientUser = await EnsureAccountAsync(
-                context, userManager, "client@gmail.com", defaultPassword, "Minh Anh", "Nguyễn", Role.Client);
-
-            // 3. Seed AdminRoles (>= 10)
+            // 2. Seed Reference Data (safe across all environments)
             if (!await context.AdminRoles.AnyAsync())
             {
                 var roles = new List<AdminRole>
                 {
-                    new() { Name = "Super Admin", Description = "Toàn quyền quản trị hệ thống", PermissionsJson = "[\"cms\",\"crm\",\"analytics\",\"users\",\"settings\"]" },
+                    new() { Name = "Super Admin", Description = "Toàn quyền quản trị hệ thống", PermissionsJson = "[\"*\"]" },
                     new() { Name = "Operations Manager", Description = "Giám sát dự án, hợp đồng và thanh toán", PermissionsJson = "[\"cms\",\"users\",\"analytics\"]" },
                     new() { Name = "Content Editor", Description = "Quản lý bài viết, trang hướng dẫn và FAQ", PermissionsJson = "[\"cms\"]" },
                     new() { Name = "CRM Specialist", Description = "Xử lý liên hệ và chăm sóc khách hàng", PermissionsJson = "[\"crm\"]" },
@@ -76,9 +57,6 @@ public static class DatabaseSeeder
                     new() { Name = "System Configurator", Description = "Cấu hình SEO, thương hiệu và SMTP", PermissionsJson = "[\"settings\"]" },
                 };
                 context.AdminRoles.AddRange(roles);
-                await context.SaveChangesAsync();
-
-                adminUser.AdminRoleId = roles[0].Id;
                 await context.SaveChangesAsync();
             }
 
@@ -163,6 +141,67 @@ public static class DatabaseSeeder
             else
             {
                 skillTests = await context.SkillTests.ToListAsync();
+            }
+
+            // 5b. Seed Reference ContractTemplates, Pages, Faqs, ContactTopics, CcEmailContacts & EmailTemplates (safe in all environments)
+            if (!await context.ContractTemplates.AnyAsync())
+            {
+                var templateNames = new[]
+                {
+                    "Hợp đồng Phát triển Phần mềm Theo Cột mốc (Standard)",
+                    "Hợp đồng Phát triển Web App & API (.NET / Next.js)",
+                    "Hợp đồng Tư vấn & Tối ưu Cơ sở dữ liệu",
+                    "Hợp đồng Triển khai Hạ tầng Cloud & DevOps",
+                    "Hợp đồng Thiết kế Giao diện UI/UX & Design System",
+                    "Hợp đồng Phát triển Ứng dụng Di động (iOS / Android)",
+                    "Hợp đồng Kiểm thử Tự động & Đảm bảo Chất lượng (QA)",
+                    "Hợp đồng Bảo trì & Vận hành Hệ thống Hàng tháng",
+                    "Hợp đồng Nghiên cứu & Tích hợp Giải pháp AI/Data",
+                    "Thỏa thuận Bảo mật Thông tin & Sở hữu Trí tuệ (NDA)",
+                };
+                context.ContractTemplates.AddRange(templateNames.Select(name => new ContractTemplate
+                {
+                    Name = name,
+                    ContentHtml = $"<h3>{name}</h3><p>Dự án: <strong>{{{{PROJECT_TITLE}}}}</strong></p><p>Bên A (Client): <strong>{{{{CLIENT_NAME}}}}</strong> — Bên B (Freelancer): <strong>{{{{FREELANCER_NAME}}}}</strong></p><p>Tổng giá trị hợp đồng: <strong>{{{{BUDGET_VND}}}}</strong>. Thời gian từ {{{{START_DATE}}}} đến {{{{END_DATE}}}}.</p>",
+                    ContentJson = "{}",
+                    IsActive = true,
+                }));
+                await context.SaveChangesAsync();
+            }
+
+            if (!isDevelopment)
+            {
+                // Optional one-time Production SuperAdmin bootstrap from environment secrets
+                var hasAnyAdmin = await context.DomainUsers.AsNoTracking().AnyAsync(u => u.Role == Role.Admin);
+                if (!hasAnyAdmin)
+                {
+                    var bootstrapEmail = configuration["ADMIN_BOOTSTRAP_EMAIL"];
+                    var bootstrapPassword = configuration["ADMIN_BOOTSTRAP_PASSWORD"];
+                    if (!string.IsNullOrWhiteSpace(bootstrapEmail) &&
+                        !string.IsNullOrWhiteSpace(bootstrapPassword) &&
+                        bootstrapPassword.Length >= 12)
+                    {
+                        await EnsureAccountAsync(
+                            context, userManager, bootstrapEmail.Trim(), bootstrapPassword, "Admin", "NASH", Role.Admin);
+                    }
+                }
+                return;
+            }
+
+            var defaultPassword = configuration["AdminSeed:Password"] ?? "Admin@123456";
+            var adminEmail = configuration["AdminSeed:Email"] ?? "admin@gmail.com";
+
+            var adminUser = await EnsureAccountAsync(
+                context, userManager, adminEmail, defaultPassword, "Admin", "NASH", Role.Admin);
+            var freelancerUser = await EnsureAccountAsync(
+                context, userManager, "freelancer@gmail.com", defaultPassword, "Tuấn Hùng", "Võ", Role.Freelancer);
+            var clientUser = await EnsureAccountAsync(
+                context, userManager, "client@gmail.com", defaultPassword, "Minh Anh", "Nguyễn", Role.Client);
+
+            // Fast-path in Development if demo data already exists
+            if (await context.Projects.AsNoTracking().AnyAsync())
+            {
+                return;
             }
 
             // 6. Seed FreelancerProfile & ClientProfile
@@ -986,14 +1025,13 @@ public static class DatabaseSeeder
                 Email = email,
                 EmailConfirmed = true,
             };
-            appUser.PasswordHash = userManager.PasswordHasher.HashPassword(appUser, password);
-            await userManager.CreateAsync(appUser);
-        }
-        else
-        {
-            appUser.EmailConfirmed = true;
-            appUser.PasswordHash = userManager.PasswordHasher.HashPassword(appUser, password);
-            await userManager.UpdateAsync(appUser);
+            var createResult = await userManager.CreateAsync(appUser, password);
+            if (!createResult.Succeeded)
+            {
+                // Fallback only for dev convenience if password validator rejects a dev seed password
+                appUser.PasswordHash = userManager.PasswordHasher.HashPassword(appUser, password);
+                await userManager.CreateAsync(appUser);
+            }
         }
 
         if (!await userManager.IsInRoleAsync(appUser, roleName))
@@ -1001,7 +1039,7 @@ public static class DatabaseSeeder
             await userManager.AddToRoleAsync(appUser, roleName);
         }
 
-        var domainUser = await context.DomainUsers.FirstOrDefaultAsync(u => u.Email == email);
+        var domainUser = await context.DomainUsers.FirstOrDefaultAsync(u => u.IdentityId == appUser.Id || u.Email == email);
         if (domainUser == null)
         {
             domainUser = new User
@@ -1011,16 +1049,9 @@ public static class DatabaseSeeder
                 FirstName = firstName,
                 LastName = lastName,
                 Role = role,
+                AdminRoleId = null
             };
             context.DomainUsers.Add(domainUser);
-            await context.SaveChangesAsync();
-        }
-        else
-        {
-            domainUser.IdentityId = appUser.Id;
-            domainUser.FirstName = firstName;
-            domainUser.LastName = lastName;
-            domainUser.Role = role;
             await context.SaveChangesAsync();
         }
 

@@ -65,6 +65,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.IdentityId).IsRequired();
             entity.Property(e => e.Email).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.IsSuspended).HasDefaultValue(false);
+            entity.HasIndex(e => e.IdentityId).IsUnique();
+            entity.HasIndex(e => e.Email).IsUnique();
         });
 
         modelBuilder.Entity<Skill>(entity =>
@@ -81,14 +84,19 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
             entity.HasOne(e => e.Skill)
                   .WithMany(s => s.Tests)
                   .HasForeignKey(e => e.SkillId)
-                  .OnDelete(DeleteBehavior.Cascade);
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SkillTestAttempt>(entity =>
         {
             entity.ToTable("SkillTestAttempts");
             entity.HasKey(e => e.Id);
-            
+            entity.UseXminAsConcurrencyToken();
+
+            entity.HasIndex(e => new { e.UserId, e.SkillTestId })
+                  .IsUnique()
+                  .HasFilter("\"Status\" = 1");
+
             entity.HasOne(e => e.User)
                   .WithMany(u => u.Attempts)
                   .HasForeignKey(e => e.UserId)
@@ -97,28 +105,36 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
             entity.HasOne(e => e.SkillTest)
                   .WithMany(st => st.Attempts)
                   .HasForeignKey(e => e.SkillTestId)
-                  .OnDelete(DeleteBehavior.Cascade);
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<VerifiedSkill>(entity =>
         {
             entity.ToTable("VerifiedSkills");
             entity.HasKey(e => e.Id);
-            
+            entity.UseXminAsConcurrencyToken();
+
+            entity.HasIndex(e => new { e.UserId, e.SkillId })
+                  .IsUnique()
+                  .HasFilter("\"Status\" = 0");
+
+            entity.HasIndex(e => e.SkillTestAttemptId)
+                  .IsUnique();
+
             entity.HasOne(e => e.User)
                   .WithMany(u => u.VerifiedSkills)
                   .HasForeignKey(e => e.UserId)
                   .OnDelete(DeleteBehavior.Cascade);
-                  
+
             entity.HasOne(e => e.Skill)
                   .WithMany()
                   .HasForeignKey(e => e.SkillId)
-                  .OnDelete(DeleteBehavior.Cascade);
-                  
+                  .OnDelete(DeleteBehavior.Restrict);
+
             entity.HasOne(e => e.Attempt)
                   .WithMany()
                   .HasForeignKey(e => e.SkillTestAttemptId)
-                  .OnDelete(DeleteBehavior.Cascade);
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Project>(entity =>
@@ -126,7 +142,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
             entity.ToTable("Projects");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Title).IsRequired().HasMaxLength(200);
-            
+            entity.UseXminAsConcurrencyToken();
+
             entity.HasOne(e => e.Client)
                   .WithMany(u => u.Projects)
                   .HasForeignKey(e => e.ClientId)
@@ -137,16 +154,17 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
         {
             entity.ToTable("ProjectSkillRequirements");
             entity.HasKey(e => e.Id);
-            
+            entity.HasIndex(e => new { e.ProjectId, e.SkillId }).IsUnique();
+
             entity.HasOne(e => e.Project)
                   .WithMany(p => p.SkillRequirements)
                   .HasForeignKey(e => e.ProjectId)
                   .OnDelete(DeleteBehavior.Cascade);
-                  
+
             entity.HasOne(e => e.Skill)
                   .WithMany()
                   .HasForeignKey(e => e.SkillId)
-                  .OnDelete(DeleteBehavior.Cascade);
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<FreelancerProfile>(entity =>
@@ -479,15 +497,47 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
 
         modelBuilder.Entity<Invitation>(entity =>
         {
+            entity.ToTable("Invitations");
+            entity.HasKey(e => e.Id);
+            entity.UseXminAsConcurrencyToken();
             entity.HasIndex(e => new { e.FreelancerId, e.Status, e.CreatedAt })
                   .IsDescending(false, false, true);
             entity.HasIndex(e => new { e.ProjectId, e.Status });
         });
 
+        modelBuilder.Entity<ContractDraft>(entity =>
+        {
+            entity.ToTable("ContractDrafts");
+            entity.HasKey(e => e.Id);
+            entity.UseXminAsConcurrencyToken();
+            entity.HasIndex(e => new { e.InvitationId, e.VersionNumber }).IsUnique();
+        });
+
         modelBuilder.Entity<Contract>(entity =>
         {
+            entity.ToTable("Contracts");
+            entity.HasKey(e => e.Id);
+            entity.UseXminAsConcurrencyToken();
             entity.HasIndex(e => new { e.ProjectId, e.Status });
+            entity.HasIndex(e => e.ProjectId)
+                  .IsUnique()
+                  .HasFilter("\"Status\" = 1");
+            entity.HasIndex(e => e.AcceptedDraftId).IsUnique();
             entity.HasIndex(e => new { e.FreelancerId, e.Status });
+        });
+
+        modelBuilder.Entity<Milestone>(entity =>
+        {
+            entity.ToTable("Milestones");
+            entity.HasKey(e => e.Id);
+            entity.UseXminAsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<Review>(entity =>
+        {
+            entity.ToTable("Reviews");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.ContractId, e.ReviewerId }).IsUnique();
         });
 
         modelBuilder.Entity<Notification>(entity =>
@@ -498,8 +548,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IAppDbContext
 
         modelBuilder.Entity<PaymentTransaction>(entity =>
         {
+            entity.ToTable("PaymentTransactions");
+            entity.HasKey(e => e.Id);
+            entity.UseXminAsConcurrencyToken();
             entity.HasIndex(e => new { e.ContractId, e.Status, e.CreatedAt })
                   .IsDescending(false, false, true);
+            entity.HasIndex(e => e.TransactionCode).IsUnique();
+            entity.HasIndex(e => e.MilestoneId)
+                  .IsUnique()
+                  .HasFilter("\"Status\" IN ('Pending', 'PendingVerification')");
         });
 
         modelBuilder.Entity<Article>(entity =>

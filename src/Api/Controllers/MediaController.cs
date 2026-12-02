@@ -4,6 +4,7 @@ using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -19,7 +20,9 @@ public class MediaController : ControllerBase
         _storageService = storageService;
     }
 
+    [EnableRateLimiting("PublicWrite")]
     [HttpPost("upload")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
     public async Task<ActionResult<ApiResponse<MediaUploadResultDto>>> Upload(IFormFile? file)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -51,11 +54,6 @@ public class MediaController : ControllerBase
                 Code = "UPLOAD_FAILED",
                 Message = errors.FirstOrDefault() ?? "Không thể tải tệp lên."
             });
-        }
-
-        if (asset.Url.StartsWith("/") && Request?.Host.HasValue == true)
-        {
-            asset.Url = $"{Request.Scheme}://{Request.Host}{asset.Url}";
         }
 
         return Ok(ApiResponse<MediaUploadResultDto>.Ok(asset));

@@ -9,10 +9,12 @@ namespace Infrastructure.Services;
 public class CmsService : ICmsService
 {
     private readonly AppDbContext _context;
+    private readonly IHtmlSanitizerService? _sanitizer;
 
-    public CmsService(AppDbContext context)
+    public CmsService(AppDbContext context, IHtmlSanitizerService? sanitizer = null)
     {
         _context = context;
+        _sanitizer = sanitizer;
     }
 
     public async Task<(bool Success, Guid ArticleId, string[] Errors)> CreateArticleAsync(CreateArticleDto request, string authorId)
@@ -25,7 +27,7 @@ public class CmsService : ICmsService
             Title = request.Title,
             Slug = request.Slug,
             Category = string.IsNullOrWhiteSpace(request.Category) ? "News" : request.Category,
-            ContentHtml = request.ContentHtml,
+            ContentHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContentHtml) : request.ContentHtml,
             ContentJson = request.ContentJson,
             ThumbnailUrl = request.ThumbnailUrl,
             IsPublished = request.IsPublished,
@@ -58,7 +60,7 @@ public class CmsService : ICmsService
         article.Title = request.Title;
         article.Slug = request.Slug;
         article.Category = string.IsNullOrWhiteSpace(request.Category) ? "News" : request.Category;
-        article.ContentHtml = request.ContentHtml;
+        article.ContentHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContentHtml) : request.ContentHtml;
         article.ContentJson = request.ContentJson;
         article.ThumbnailUrl = request.ThumbnailUrl;
 
@@ -157,7 +159,7 @@ public class CmsService : ICmsService
             Title = request.Title,
             Slug = request.Slug,
             PageType = string.IsNullOrWhiteSpace(request.PageType) ? "Docs" : request.PageType,
-            ContentHtml = request.ContentHtml,
+            ContentHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContentHtml) : request.ContentHtml,
             ContentJson = request.ContentJson,
             IsPublished = request.IsPublished,
             SeoTitle = request.SeoTitle,
@@ -187,7 +189,7 @@ public class CmsService : ICmsService
         page.Title = request.Title;
         page.Slug = request.Slug;
         page.PageType = string.IsNullOrWhiteSpace(request.PageType) ? "Docs" : request.PageType;
-        page.ContentHtml = request.ContentHtml;
+        page.ContentHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContentHtml) : request.ContentHtml;
         page.ContentJson = request.ContentJson;
         page.IsPublished = request.IsPublished;
         page.SeoTitle = request.SeoTitle;
@@ -276,7 +278,7 @@ public class CmsService : ICmsService
         var faq = new FaqItem
         {
             Question = request.Question.Trim(),
-            AnswerHtml = request.AnswerHtml,
+            AnswerHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.AnswerHtml) : request.AnswerHtml,
             Category = string.IsNullOrWhiteSpace(request.Category) ? "Chung" : request.Category.Trim(),
             SortOrder = request.SortOrder,
             IsPublished = request.IsPublished
@@ -293,7 +295,7 @@ public class CmsService : ICmsService
         if (faq == null) return (false, new[] { "Không tìm thấy FAQ." });
 
         faq.Question = request.Question.Trim();
-        faq.AnswerHtml = request.AnswerHtml;
+        faq.AnswerHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.AnswerHtml) : request.AnswerHtml;
         faq.Category = string.IsNullOrWhiteSpace(request.Category) ? "Chung" : request.Category.Trim();
         faq.SortOrder = request.SortOrder;
         faq.IsPublished = request.IsPublished;
@@ -335,21 +337,22 @@ public class CmsService : ICmsService
             .Select(p => new { p.Slug, p.PageType, p.UpdatedAt })
             .ToListAsync();
 
+        var safeBase = System.Security.SecurityElement.Escape(baseUrl) ?? string.Empty;
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
 
         sb.AppendLine("  <url>");
-        sb.AppendLine($"    <loc>{baseUrl}</loc>");
+        sb.AppendLine($"    <loc>{safeBase}</loc>");
         sb.AppendLine("    <changefreq>daily</changefreq>");
         sb.AppendLine("    <priority>1.0</priority>");
         sb.AppendLine("  </url>");
 
         foreach (var p in pages)
         {
-            var path = p.PageType == "Docs" ? $"docs/{p.Slug}" : p.Slug;
+            var path = p.PageType == "Docs" ? $"docs/{Uri.EscapeDataString(p.Slug)}" : Uri.EscapeDataString(p.Slug);
             sb.AppendLine("  <url>");
-            sb.AppendLine($"    <loc>{baseUrl}/{path}</loc>");
+            sb.AppendLine($"    <loc>{safeBase}/{path}</loc>");
             sb.AppendLine($"    <lastmod>{p.UpdatedAt:yyyy-MM-dd}</lastmod>");
             sb.AppendLine("    <changefreq>weekly</changefreq>");
             sb.AppendLine("    <priority>0.8</priority>");
@@ -359,7 +362,7 @@ public class CmsService : ICmsService
         foreach (var a in articles)
         {
             sb.AppendLine("  <url>");
-            sb.AppendLine($"    <loc>{baseUrl}/news/{a.Slug}</loc>");
+            sb.AppendLine($"    <loc>{safeBase}/news/{Uri.EscapeDataString(a.Slug)}</loc>");
             sb.AppendLine($"    <lastmod>{a.UpdatedAt:yyyy-MM-dd}</lastmod>");
             sb.AppendLine("    <changefreq>monthly</changefreq>");
             sb.AppendLine("    <priority>0.6</priority>");

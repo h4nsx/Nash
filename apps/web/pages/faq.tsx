@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { GetStaticProps } from 'next';
 import Head from 'next/head';
 import { apiGetCached } from '@/lib/api/client';
+import { sanitizeHtml, safeJsonLd } from '@/lib/sanitize';
 
 interface FaqItem {
   id: string;
@@ -12,8 +13,11 @@ interface FaqItem {
 
 export const getStaticProps: GetStaticProps<{ initialFaqs: FaqItem[] }> = async () => {
   try {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
-    const res = await fetch(`${apiBase}/cms/faqs`);
+    const serverOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/$/, '');
+    const apiBase = serverOrigin
+      ? `${serverOrigin}/api/v1`
+      : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+    const res = await fetch(`${apiBase}/cms/faqs`, { signal: AbortSignal.timeout(4000) });
     if (res.ok) {
       const json = (await res.json()) as { success?: boolean; data?: FaqItem[] };
       if (json.success && json.data) {
@@ -30,6 +34,7 @@ export default function FaqPage({ initialFaqs }: { initialFaqs: FaqItem[] }) {
   const [faqs, setFaqs] = useState<FaqItem[]>(initialFaqs);
 
   useEffect(() => {
+    if (initialFaqs.length > 0) return;
     apiGetCached<FaqItem[]>('/cms/faqs', 300_000, {
       staleWhileRevalidate: true,
       persistPublic: true,
@@ -38,7 +43,7 @@ export default function FaqPage({ initialFaqs }: { initialFaqs: FaqItem[] }) {
         if (res.success && res.data) setFaqs(res.data);
       })
       .catch(() => {});
-  }, []);
+  }, [initialFaqs.length]);
 
   const faqJsonLd =
     faqs.length > 0
@@ -67,7 +72,7 @@ export default function FaqPage({ initialFaqs }: { initialFaqs: FaqItem[] }) {
         {faqJsonLd && (
           <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+            dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
           />
         )}
       </Head>
@@ -82,7 +87,7 @@ export default function FaqPage({ initialFaqs }: { initialFaqs: FaqItem[] }) {
               <span>{f.question}</span>
               <span className="text-2xs font-semibold text-primary bg-primary-soft px-2 py-0.5 rounded">{f.category}</span>
             </summary>
-            <div className="prose prose-sm max-w-none mt-3 pt-3 border-t border-border text-text-secondary" dangerouslySetInnerHTML={{ __html: f.answerHtml }} />
+            <div className="prose prose-sm max-w-none mt-3 pt-3 border-t border-border text-text-secondary" dangerouslySetInnerHTML={{ __html: sanitizeHtml(f.answerHtml) }} />
           </details>
         ))}
         {faqs.length === 0 && <p className="text-sm text-text-muted">Chưa có câu hỏi nào.</p>}

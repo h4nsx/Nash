@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { sanitizeHtml, escapeHtml } from '@/lib/sanitize';
 import { X, Send, FileText } from 'lucide-react';
 
 export interface OfferProjectSummary {
@@ -30,14 +32,6 @@ interface OfferComposerModalProps {
   onSuccess: (invitedName: string, projectTitle: string) => void;
 }
 
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
 const formatVnd = (amount: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount || 0);
 
@@ -61,6 +55,7 @@ export function OfferComposerModal({
   fixedProject,
   onSuccess,
 }: OfferComposerModalProps) {
+  const { user } = useAuth();
   const [projects, setProjects] = useState<OfferProjectSummary[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [loadingProjects, setLoadingProjects] = useState(false);
@@ -149,13 +144,24 @@ export function OfferComposerModal({
   const renderedTemplateHtml = useMemo(() => {
     if (!selectedTemplate || !freelancer) return '';
     const budgetNum = parseFloat(offerBudget) || 0;
+    const clientName = user ? `${user.lastName} ${user.firstName}`.trim() || user.email : 'Khách hàng (Bên A)';
     return selectedTemplate.contentHtml
       .replaceAll('{{PROJECT_TITLE}}', escapeHtml(activeProject?.title || 'Dự án NASH'))
+      .replaceAll('{{CLIENT_NAME}}', escapeHtml(clientName))
       .replaceAll('{{FREELANCER_NAME}}', escapeHtml(freelancer.name))
       .replaceAll('{{BUDGET_VND}}', escapeHtml(formatVnd(budgetNum)))
       .replaceAll('{{START_DATE}}', escapeHtml(formatDateVn(offerStartDate)))
       .replaceAll('{{END_DATE}}', escapeHtml(formatDateVn(offerEndDate)));
-  }, [selectedTemplate, freelancer, activeProject, offerBudget, offerStartDate, offerEndDate]);
+  }, [selectedTemplate, freelancer, activeProject, offerBudget, offerStartDate, offerEndDate, user]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !freelancer) return null;
 
@@ -227,7 +233,12 @@ export function OfferComposerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Gửi lời mời hợp tác"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs"
+    >
       <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden animate-in fade-in zoom-in-95">
         <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-6 py-4">
           <div>
@@ -358,7 +369,7 @@ export function OfferComposerModal({
               </div>
               <div
                 className="prose prose-xs max-w-none text-2xs text-text-secondary leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: renderedTemplateHtml }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(renderedTemplateHtml) }}
               />
             </div>
           )}

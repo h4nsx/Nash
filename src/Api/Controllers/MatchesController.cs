@@ -21,7 +21,7 @@ public class MatchesController : ControllerBase
 
     [Authorize(Roles = "Client")]
     [HttpPost("{projectId}/matches/generate")]
-    [EnableRateLimiting("Strict")]
+    [EnableRateLimiting("MatchGenerate")]
     public async Task<ActionResult<ApiResponse<List<MatchDto>>>> GenerateMatches(Guid projectId)
     {
         var clientId = User.FindFirstValue(ClaimTypes.NameIdentifier);

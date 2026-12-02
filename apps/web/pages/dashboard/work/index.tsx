@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   Briefcase,
@@ -56,6 +57,7 @@ export interface Contract {
   startDate: string;
   endDate: string;
   status: number; // 1: Active, 2: Completed, 3: Cancelled
+  contractContentHtml?: string;
   createdAt: string;
   milestones: Milestone[];
   reviews?: ContractReview[];
@@ -142,6 +144,8 @@ export default function WorkContractsPage() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const searchInputId = useId();
+  const [contractsPage, setContractsPage] = useState(1);
+  const CONTRACTS_PAGE_SIZE = 6;
 
   const fetchContracts = async () => {
     try {
@@ -731,7 +735,7 @@ export default function WorkContractsPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {filteredContracts.map((contract) => {
+            {paginateItems(filteredContracts, contractsPage, CONTRACTS_PAGE_SIZE).map((contract) => {
               const isExpanded = !!expandedContractIds[contract.id];
               const totalMilestones = contract.milestones?.length || 0;
               const acceptedMilestones = contract.milestones?.filter((m) => m.status === 4).length || 0;
@@ -952,7 +956,7 @@ export default function WorkContractsPage() {
                                   )}
 
                                   {/* Client Edit / Delete Actions for Eligible Milestones */}
-                                  {isClient && contract.status === 1 && milestone.status !== 2 && milestone.status !== 4 && (
+                                  {isClient && contract.status === 1 && milestone.status !== 2 && milestone.status !== 3 && milestone.status !== 4 && (
                                     <div className="flex items-center gap-1.5">
                                       <button
                                         type="button"
@@ -1020,6 +1024,13 @@ export default function WorkContractsPage() {
                 </div>
               );
             })}
+            <Pagination
+              page={contractsPage}
+              total={filteredContracts.length}
+              pageSize={CONTRACTS_PAGE_SIZE}
+              onPageChange={setContractsPage}
+              scrollToTop
+            />
           </div>
         )}
 
@@ -1456,9 +1467,9 @@ export default function WorkContractsPage() {
                 <div className="h-14 w-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
-                <h4 className="text-base font-bold text-foreground">Thanh toán & Nghiệm thu Thành công!</h4>
+                <h4 className="text-base font-bold text-foreground">Đã ghi nhận thông báo chuyển khoản!</h4>
                 <p className="text-xs text-text-secondary">
-                  Cột mốc đã được xác nhận hoàn tất. Freelancer sẽ nhận được thông báo nghiệm thu ngay lập tức.
+                  Giao dịch đang ở trạng thái Chờ đối soát (PendingVerification). Cột mốc sẽ tự động nghiệm thu ngay khi PayOS khớp lệnh hoặc Freelancer xác nhận đã nhận tiền.
                 </p>
               </div>
             ) : (
@@ -1591,7 +1602,7 @@ export default function WorkContractsPage() {
                         onClick={handleConfirmTransfer}
                         className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 text-xs font-bold text-white shadow-xs"
                       >
-                        {confirmingPayment ? 'Đang xác nhận...' : 'Thanh toán thành công'}
+                        {confirmingPayment ? 'Đang gửi...' : 'Tôi đã chuyển khoản (Chờ đối soát)'}
                       </button>
                     </div>
                   </div>

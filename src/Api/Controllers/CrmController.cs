@@ -3,6 +3,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -26,6 +27,7 @@ public class CrmController : ControllerBase
         return Ok(ApiResponse<List<ContactTopicDto>>.Ok(topics));
     }
 
+    [EnableRateLimiting("PublicWrite")]
     [HttpPost("contact")]
     public async Task<ActionResult<ApiResponse<object>>> SubmitContact([FromBody] SubmitContactRequest request)
     {

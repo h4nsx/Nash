@@ -100,6 +100,7 @@
   --color-surface-muted: var(--surface-muted);
 
   --color-foreground: var(--foreground);
+  --color-text-main: var(--foreground);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
   --color-text-disabled: var(--text-disabled);
@@ -109,10 +110,15 @@
 
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-focus: var(--primary-hover);
   --color-primary-active: var(--primary-active);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
   --color-focus-ring: var(--focus-ring);
+
+  --text-2xs: 0.6875rem;
+  --text-3xs: 0.625rem;
+  --text-4xs: 0.5625rem;
 
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);

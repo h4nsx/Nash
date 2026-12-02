@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { SelectField } from '../../components/ui/SelectField';
-import { Pagination } from '../../components/ui/Pagination';
+import { Pagination, paginateItems } from '../../components/ui/Pagination';
 import { apiClient } from '@/lib/api/client';
 import { Award, Plus, Edit3, Trash2, CheckCircle2, ClipboardList, History, AlertTriangle } from 'lucide-react';
 
@@ -189,7 +189,14 @@ export default function AdminSkillsPage() {
     try {
       const parsed = JSON.parse(t.tasksJson || '[]');
       if (Array.isArray(parsed) && parsed.length > 0) {
-        setQuestions(parsed);
+        setQuestions(
+          parsed.map((item: { id?: string; question?: string; options?: string[]; answer?: number; correctIndex?: number }, idx: number) => ({
+            id: item.id || `q-${idx + 1}`,
+            question: item.question || '',
+            options: Array.isArray(item.options) && item.options.length === 4 ? item.options : ['', '', '', ''],
+            correctIndex: typeof item.answer === 'number' ? item.answer : typeof item.correctIndex === 'number' ? item.correctIndex : 0,
+          }))
+        );
       } else {
         setQuestions([{ id: 'q1', question: '', options: ['', '', '', ''], correctIndex: 0 }]);
       }
@@ -202,7 +209,14 @@ export default function AdminSkillsPage() {
   const handleSaveTest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSkillId) return;
-    const validQuestions = questions.filter((q) => q.question.trim() && q.options.every((o) => o.trim()));
+    const validQuestions = questions
+      .filter((q) => q.question.trim() && q.options.every((o) => o.trim()))
+      .map((q) => ({
+        id: q.id,
+        question: q.question.trim(),
+        options: q.options.map((o) => o.trim()),
+        answer: q.correctIndex,
+      }));
     if (validQuestions.length === 0) {
       setTestFeedback({ type: 'err', text: 'Vui lòng nhập ít nhất 1 câu hỏi đầy đủ 4 đáp án.' });
       return;
@@ -345,9 +359,7 @@ export default function AdminSkillsPage() {
             <div className="lg:col-span-7 bg-white rounded-xl border border-border p-4 space-y-2.5">
               <h2 className="text-sm font-bold text-text-main">Danh sách Kỹ năng ({skills.length})</h2>
               <div className="space-y-2">
-                {skills
-                  .slice((skillsPage - 1) * LIST_PAGE_SIZE, skillsPage * LIST_PAGE_SIZE)
-                  .map((sk) => (
+                {paginateItems(skills, skillsPage, LIST_PAGE_SIZE).map((sk) => (
                   <div key={sk.id} className="p-3 rounded-lg border border-border flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -553,9 +565,7 @@ export default function AdminSkillsPage() {
                 <p className="text-xs text-text-muted py-6 text-center">Chưa có bài test nào cho kỹ năng này.</p>
               ) : (
                 <div className="space-y-2">
-                  {testVersions
-                    .slice((testsPage - 1) * LIST_PAGE_SIZE, testsPage * LIST_PAGE_SIZE)
-                    .map((t) => (
+                  {paginateItems(testVersions, testsPage, LIST_PAGE_SIZE).map((t) => (
                     <div key={t.id} className={`p-3 rounded-lg border ${editingTestId === t.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div>
@@ -612,9 +622,7 @@ export default function AdminSkillsPage() {
                   ) : attempts.length === 0 ? (
                     <tr><td colSpan={6} className="py-6 text-center text-text-muted">Chưa có lượt thi nào.</td></tr>
                   ) : (
-                    attempts
-                      .slice((attemptsPage - 1) * ATTEMPTS_PAGE_SIZE, attemptsPage * ATTEMPTS_PAGE_SIZE)
-                      .map((a) => (
+                    paginateItems(attempts, attemptsPage, ATTEMPTS_PAGE_SIZE).map((a) => (
                       <tr key={a.id} className="hover:bg-slate-50/70">
                         <td className="py-2.5 px-3 font-medium text-text-main">{a.userEmail}</td>
                         <td className="py-2.5 px-3 text-text-main">{a.skillName}</td>

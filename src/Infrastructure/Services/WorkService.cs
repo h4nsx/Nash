@@ -1,4 +1,5 @@
 using Application.Common.Interfaces;
+using Application.Common.Models;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Persistence;
@@ -42,7 +43,7 @@ public class WorkService : IWorkService
             Title = request.Title,
             Description = request.Description,
             Amount = request.Amount,
-            DueDate = request.DueDate.ToUniversalTime(),
+            DueDate = Domain.Common.DateTimeUtc.EnsureUtc(request.DueDate),
             Status = MilestoneStatus.Pending,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -73,8 +74,19 @@ public class WorkService : IWorkService
         if (milestone.Contract.Status != ContractStatus.Active)
             return (false, new[] { "Chỉ có thể chỉnh sửa cột mốc khi hợp đồng đang hoạt động." });
 
-        if (milestone.Status == MilestoneStatus.Submitted || milestone.Status == MilestoneStatus.Accepted)
-            return (false, new[] { "Không thể chỉnh sửa cột mốc đã nộp bài hoặc đã nghiệm thu." });
+        if (milestone.Status == MilestoneStatus.Submitted ||
+            milestone.Status == MilestoneStatus.ChangesRequested ||
+            milestone.Status == MilestoneStatus.Accepted)
+            return (false, new[] { "Không thể chỉnh sửa cột mốc đã nộp bài, đang yêu cầu sửa hoặc đã nghiệm thu." });
+
+        if (milestone.Amount != request.Amount)
+        {
+            var hasLockedPayment = await _context.PaymentTransactions.AnyAsync(pt =>
+                pt.MilestoneId == milestoneId &&
+                (pt.Status == "PendingVerification" || pt.Status == "Completed"));
+            if (hasLockedPayment)
+                return (false, new[] { "Không thể thay đổi số tiền khi cột mốc đã có giao dịch chờ đối soát hoặc hoàn tất." });
+        }
 
         var otherSum = milestone.Contract.Milestones.Where(m => m.Id != milestoneId).Sum(m => m.Amount);
         if (otherSum + request.Amount > milestone.Contract.AgreedBudget)
@@ -85,7 +97,7 @@ public class WorkService : IWorkService
         milestone.Title = request.Title.Trim();
         milestone.Description = request.Description?.Trim() ?? string.Empty;
         milestone.Amount = request.Amount;
-        milestone.DueDate = request.DueDate.ToUniversalTime();
+        milestone.DueDate = Domain.Common.DateTimeUtc.EnsureUtc(request.DueDate);
         milestone.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
@@ -121,7 +133,9 @@ public class WorkService : IWorkService
             .FirstOrDefaultAsync(m => m.Id == milestoneId && m.Contract.FreelancerId == Guid.Parse(freelancerId));
 
         if (milestone == null) return (false, new[] { "Không tìm thấy mốc thanh toán hoặc bạn không có quyền nộp." });
-        
+        if (milestone.Contract.Status != ContractStatus.Active)
+            return (false, new[] { "Hợp đồng không ở trạng thái hoạt động." });
+
         if (milestone.Status != MilestoneStatus.Pending && milestone.Status != MilestoneStatus.InProgress && milestone.Status != MilestoneStatus.ChangesRequested)
         {
             return (false, new[] { "Không thể nộp mốc thanh toán ở trạng thái hiện tại." });
@@ -154,7 +168,9 @@ public class WorkService : IWorkService
             .FirstOrDefaultAsync(m => m.Id == milestoneId && m.Contract.Project.ClientId == Guid.Parse(clientId));
 
         if (milestone == null) return (false, new[] { "Không tìm thấy mốc thanh toán hoặc bạn không có quyền." });
-        
+        if (milestone.Contract.Status != ContractStatus.Active)
+            return (false, new[] { "Hợp đồng không ở trạng thái hoạt động." });
+
         if (milestone.Status != MilestoneStatus.Submitted)
             return (false, new[] { "Chỉ có thể yêu cầu chỉnh sửa khi mốc thanh toán đã được nộp." });
 
@@ -184,7 +200,9 @@ public class WorkService : IWorkService
             .FirstOrDefaultAsync(m => m.Id == milestoneId && m.Contract.Project.ClientId == Guid.Parse(clientId));
 
         if (milestone == null) return (false, new[] { "Không tìm thấy mốc thanh toán hoặc bạn không có quyền." });
-        
+        if (milestone.Contract.Status != ContractStatus.Active)
+            return (false, new[] { "Hợp đồng không ở trạng thái hoạt động." });
+
         if (milestone.Status != MilestoneStatus.Submitted)
             return (false, new[] { "Chỉ có thể chấp nhận khi mốc thanh toán đã được nộp." });
 
@@ -217,14 +235,24 @@ public class WorkService : IWorkService
         if (contract.Status != ContractStatus.Active)
             return (false, new[] { "Hợp đồng không ở trạng thái hoạt động." });
 
-        if (contract.Milestones.Any() && contract.Milestones.Any(m => m.Status != MilestoneStatus.Accepted))
+        if (!contract.Milestones.Any())
+        {
+            return (false, new[] { "Hợp đồng phải có ít nhất một mốc thanh toán được nghiệm thu trước khi hoàn thành." });
+        }
+
+        if (contract.Milestones.Any(m => m.Status != MilestoneStatus.Accepted))
         {
             return (false, new[] { "Tất cả các mốc thanh toán phải được chấp nhận trước khi hoàn thành hợp đồng." });
         }
 
+        if (contract.Milestones.Sum(m => m.Amount) != contract.AgreedBudget)
+        {
+            return (false, new[] { $"Tổng giá trị các mốc đã nghiệm thu ({contract.Milestones.Sum(m => m.Amount):N0} VND) chưa khớp với ngân sách hợp đồng ({contract.AgreedBudget:N0} VND)." });
+        }
+
         contract.Status = ContractStatus.Completed;
         contract.UpdatedAt = DateTime.UtcNow;
-        
+
         // Mark project as completed too
         contract.Project.Status = ProjectStatus.Completed;
         contract.Project.UpdatedAt = DateTime.UtcNow;
@@ -240,6 +268,7 @@ public class WorkService : IWorkService
         _context.Notifications.Add(notification);
 
         await _context.SaveChangesAsync();
+        await RecalculateJobSuccessScoreAsync(contract.FreelancerId);
         return (true, Array.Empty<string>());
     }
 
@@ -284,11 +313,15 @@ public class WorkService : IWorkService
         _context.Notifications.Add(notification);
 
         await _context.SaveChangesAsync();
+        await RecalculateJobSuccessScoreAsync(contract.FreelancerId);
         return (true, Array.Empty<string>());
     }
 
     public async Task<(bool Success, string[] Errors)> SubmitReviewAsync(Guid contractId, ReviewDto request, string reviewerId)
     {
+        if (request.Rating < 1 || request.Rating > 5)
+            return (false, new[] { "Điểm đánh giá phải từ 1 đến 5 sao." });
+
         var contract = await _context.Contracts
             .Include(c => c.Project)
             .FirstOrDefaultAsync(c => c.Id == contractId);
@@ -317,7 +350,7 @@ public class WorkService : IWorkService
             ReviewerId = rId,
             RevieweeId = revieweeId,
             Rating = request.Rating,
-            Comment = request.Comment,
+            Comment = request.Comment?.Trim() ?? string.Empty,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -334,7 +367,47 @@ public class WorkService : IWorkService
         _context.Notifications.Add(notification);
 
         await _context.SaveChangesAsync();
+        if (revieweeId == contract.FreelancerId)
+        {
+            await RecalculateJobSuccessScoreAsync(contract.FreelancerId);
+        }
         return (true, Array.Empty<string>());
+    }
+
+    private async Task RecalculateJobSuccessScoreAsync(Guid freelancerId)
+    {
+        var profile = await _context.FreelancerProfiles.FirstOrDefaultAsync(fp => fp.UserId == freelancerId);
+        if (profile == null) return;
+
+        var finishedContracts = await _context.Contracts
+            .AsNoTracking()
+            .Where(c => c.FreelancerId == freelancerId &&
+                        (c.Status == ContractStatus.Completed || c.Status == ContractStatus.Cancelled))
+            .Select(c => c.Status)
+            .ToListAsync();
+
+        if (finishedContracts.Count == 0) return;
+
+        var completedCount = finishedContracts.Count(s => s == ContractStatus.Completed);
+        var completionRatio = (decimal)completedCount / finishedContracts.Count * 100m;
+
+        var ratings = await _context.Reviews
+            .AsNoTracking()
+            .Where(r => r.RevieweeId == freelancerId)
+            .Select(r => (decimal)r.Rating)
+            .ToListAsync();
+
+        if (ratings.Count > 0)
+        {
+            var ratingScore = ratings.Average() / 5m * 100m;
+            profile.JobSuccessScore = Math.Clamp(Math.Round((completionRatio * 0.7m) + (ratingScore * 0.3m), 1), 0m, 100m);
+        }
+        else
+        {
+            profile.JobSuccessScore = Math.Clamp(Math.Round(completionRatio, 1), 0m, 100m);
+        }
+
+        await _context.SaveChangesAsync();
     }
 
     public async Task<List<NotificationDto>> GetUserNotificationsAsync(string userId)
@@ -372,6 +445,7 @@ public class WorkService : IWorkService
             .Include(c => c.Project)
                 .ThenInclude(p => p.Client)
             .Include(c => c.Freelancer)
+            .Include(c => c.AcceptedDraft)
             .Include(c => c.Milestones)
             .Include(c => c.Reviews)
             .AsQueryable();
@@ -403,6 +477,7 @@ public class WorkService : IWorkService
             .Include(c => c.Project)
                 .ThenInclude(p => p.Client)
             .Include(c => c.Freelancer)
+            .Include(c => c.AcceptedDraft)
             .Include(c => c.Milestones)
             .Include(c => c.Reviews)
             .FirstOrDefaultAsync(c => c.Id == contractId && (c.FreelancerId == userGuid || c.Project.ClientId == userGuid));
@@ -439,6 +514,53 @@ public class WorkService : IWorkService
             .ToList();
     }
 
+    public async Task<PagedItems<AdminContractSummaryDto>> GetAdminContractsAsync(string? status = null, string? search = null, int page = 1, int pageSize = 100)
+    {
+        var effectivePage = Math.Max(1, page);
+        var effectivePageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _context.Contracts
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(status) && status != "All" &&
+            Enum.TryParse<ContractStatus>(status, ignoreCase: true, out var statusEnum))
+        {
+            query = query.Where(c => c.Status == statusEnum);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(c =>
+                (c.Project != null && EF.Functions.ILike(c.Project.Title, pattern)) ||
+                (c.Project != null && c.Project.Client != null && EF.Functions.ILike(c.Project.Client.Email, pattern)) ||
+                (c.Freelancer != null && EF.Functions.ILike(c.Freelancer.Email, pattern)));
+        }
+
+        var totalCount = await query.CountAsync();
+
+        var items = await query
+            .OrderByDescending(c => c.CreatedAt)
+            .Skip((effectivePage - 1) * effectivePageSize)
+            .Take(effectivePageSize)
+            .Select(c => new AdminContractSummaryDto
+            {
+                Id = c.Id,
+                ProjectTitle = c.Project != null ? c.Project.Title : "N/A",
+                ClientEmail = c.Project != null && c.Project.Client != null ? c.Project.Client.Email : "N/A",
+                FreelancerEmail = c.Freelancer != null ? c.Freelancer.Email : "N/A",
+                TotalAmount = c.AgreedBudget,
+                Status = c.Status.ToString(),
+                StartDate = c.StartDate,
+                EndDate = c.EndDate,
+                CreatedAt = c.CreatedAt
+            })
+            .ToListAsync();
+
+        return new PagedItems<AdminContractSummaryDto>(items, totalCount, effectivePage, effectivePageSize);
+    }
+
     private static ContractDto MapToContractDto(Contract c)
     {
         return new ContractDto
@@ -455,6 +577,7 @@ public class WorkService : IWorkService
             StartDate = c.StartDate,
             EndDate = c.EndDate,
             Status = c.Status,
+            ContractContentHtml = c.AcceptedDraft?.ContractContentHtml ?? string.Empty,
             CreatedAt = c.CreatedAt,
             Milestones = c.Milestones
                 .OrderBy(m => m.DueDate)

@@ -175,12 +175,10 @@ export default function DashboardOverviewPage() {
     try {
       setTogglingAvailability(true);
       const newStatus = !profile.isAvailable;
-      const res = await apiClient('/users/me/profile', {
-        method: 'PUT',
+      const res = await apiClient('/users/me/availability', {
+        method: 'PATCH',
         body: JSON.stringify({
           isAvailable: newStatus,
-          hourlyRate: profile.hourlyRate,
-          yearsOfExperience: profile.yearsOfExperience,
         }),
       });
       if (res.success) {

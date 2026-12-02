@@ -48,21 +48,21 @@ export default function LoginPage() {
       });
 
       if (res.success && res.data) {
-        // Save to global auth state
+        // Save user profile summary to global auth state (JWT remains exclusively in HttpOnly cookie)
         login(res.data);
-        
-        // Also set client cookie & localStorage token for cross-origin Netlify -> Fly.io compatibility
-        if (res.data.token) {
-          localStorage.setItem('nash_token', res.data.token);
-          document.cookie = `X-Access-Token=${res.data.token}; path=/; max-age=604800; SameSite=Lax; Secure`;
-        }
-        
-        // Redirect based on role (Admin always goes straight to /admin)
-        const redirectUrl = typeof router.query.redirect === 'string' ? router.query.redirect : null;
+
+        // Redirect based on role with strict open-redirect guard
+        const rawRedirect = typeof router.query.redirect === 'string' ? router.query.redirect : null;
+        const isSafeInternal =
+          rawRedirect !== null &&
+          rawRedirect.startsWith('/') &&
+          !rawRedirect.startsWith('//') &&
+          !rawRedirect.startsWith('/\\');
+
         if (res.data.role === 'Admin') {
-          router.push(redirectUrl && redirectUrl.startsWith('/admin') ? redirectUrl : '/admin');
-        } else if (redirectUrl && redirectUrl.startsWith('/')) {
-          router.push(redirectUrl);
+          router.push(isSafeInternal && rawRedirect!.startsWith('/admin') ? rawRedirect! : '/admin');
+        } else if (isSafeInternal && !rawRedirect!.startsWith('/admin')) {
+          router.push(rawRedirect!);
         } else {
           router.push('/dashboard');
         }

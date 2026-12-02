@@ -1,6 +1,8 @@
 import { useState, useEffect, useId } from 'react';
+import type { GetStaticProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { apiGetCached, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
@@ -41,12 +43,56 @@ export interface Skill {
   name: string;
 }
 
-export default function PublicProjectsPage() {
+export const getStaticProps: GetStaticProps<{
+  initialProjects: Project[];
+  initialSkills: Skill[];
+}> = async () => {
+  const serverOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/$/, '');
+  const apiBase = serverOrigin
+    ? `${serverOrigin}/api/v1`
+    : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+
+  let initialProjects: Project[] = [];
+  let initialSkills: Skill[] = [];
+
+  try {
+    const [projRes, skillRes] = await Promise.allSettled([
+      fetch(`${apiBase}/projects`, { signal: AbortSignal.timeout(4000) }),
+      fetch(`${apiBase}/skills`, { signal: AbortSignal.timeout(4000) }),
+    ]);
+
+    if (projRes.status === 'fulfilled' && projRes.value.ok) {
+      const json = (await projRes.value.json()) as { success?: boolean; data?: Project[] };
+      if (json.success && Array.isArray(json.data)) initialProjects = json.data;
+    }
+
+    if (skillRes.status === 'fulfilled' && skillRes.value.ok) {
+      const json = (await skillRes.value.json()) as { success?: boolean; data?: Skill[] };
+      if (json.success && Array.isArray(json.data)) initialSkills = json.data;
+    }
+  } catch {
+    // Fallback to empty arrays if API is unreachable during build
+  }
+
+  return {
+    props: { initialProjects, initialSkills },
+    revalidate: 60,
+  };
+};
+
+export default function PublicProjectsPage({
+  initialProjects = [],
+  initialSkills = [],
+}: {
+  initialProjects?: Project[];
+  initialSkills?: Skill[];
+}) {
+  const router = useRouter();
   const { user } = useAuth();
   const searchInputId = useId();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [skills, setSkills] = useState<Skill[]>(initialSkills);
+  const [loading, setLoading] = useState(initialProjects.length === 0);
   const [error, setError] = useState<string | null>(null);
 
   // Filters
@@ -88,8 +134,21 @@ export default function PublicProjectsPage() {
   };
 
   useEffect(() => {
+    if (initialProjects.length > 0 && initialSkills.length > 0) return;
     fetchProjectsAndSkills();
-  }, []);
+  }, [initialProjects.length, initialSkills.length]);
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    if (typeof router.query.skill === 'string' && router.query.skill.trim()) {
+      setSelectedSkill(router.query.skill.trim());
+      setPage(1);
+    }
+    if (typeof router.query.search === 'string' && router.query.search.trim()) {
+      setSearchQuery(router.query.search.trim());
+      setPage(1);
+    }
+  }, [router.isReady, router.query.skill, router.query.search]);
 
   const formatCurrency = (val?: number) => {
     if (val == null) return 'Thỏa thuận';
@@ -203,7 +262,7 @@ export default function PublicProjectsPage() {
                   id={searchInputId}
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                   placeholder="Tìm theo tên công việc, công nghệ (.NET, React, PostgreSQL)..."
                   className="w-full rounded-lg border border-border bg-surface-subtle py-2 pl-10 pr-4 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:bg-surface focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
                 />
@@ -213,7 +272,7 @@ export default function PublicProjectsPage() {
               <div className="w-full md:w-56">
                 <select
                   value={selectedSkill}
-                  onChange={(e) => setSelectedSkill(e.target.value)}
+                  onChange={(e) => { setSelectedSkill(e.target.value); setPage(1); }}
                   className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-2xs"
                 >
                   <option value="all">Tất cả kỹ năng</option>
@@ -229,7 +288,7 @@ export default function PublicProjectsPage() {
               <div className="w-full md:w-48">
                 <select
                   value={budgetRange}
-                  onChange={(e) => setBudgetRange(e.target.value)}
+                  onChange={(e) => { setBudgetRange(e.target.value); setPage(1); }}
                   className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-2xs"
                 >
                   <option value="all">Mọi mức ngân sách</option>
@@ -246,7 +305,7 @@ export default function PublicProjectsPage() {
               {['C# .NET', 'ReactJS', 'PostgreSQL', 'Clean Architecture', 'Next.js & TypeScript'].map((tag) => (
                 <button
                   key={tag}
-                  onClick={() => setSelectedSkill(selectedSkill === tag ? 'all' : tag)}
+                  onClick={() => { setSelectedSkill(selectedSkill === tag ? 'all' : tag); setPage(1); }}
                   className={`px-2.5 py-1 rounded-md text-2xs font-medium transition-colors cursor-pointer shrink-0 border ${
                     selectedSkill === tag
                       ? 'border-primary bg-primary text-white font-semibold'

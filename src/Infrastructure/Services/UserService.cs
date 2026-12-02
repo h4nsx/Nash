@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Application.Common.Interfaces;
+using Application.Common.Models;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Identity;
@@ -13,20 +14,51 @@ public class UserService : IUserService
 {
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly RoleManager<IdentityRole> _roleManager;
+    private readonly ICacheService? _cache;
+    private readonly IHtmlSanitizerService? _sanitizer;
 
-    public UserService(AppDbContext context, UserManager<ApplicationUser> userManager)
+    public UserService(
+        AppDbContext context,
+        UserManager<ApplicationUser> userManager,
+        RoleManager<IdentityRole>? roleManager = null,
+        ICacheService? cache = null,
+        IHtmlSanitizerService? sanitizer = null)
     {
         _context = context;
         _userManager = userManager;
+        _roleManager = roleManager;
+        _cache = cache;
+        _sanitizer = sanitizer;
     }
 
-    public async Task<List<UserDto>> GetAllUsersAsync()
+    private async Task<bool> IsActorSuperAdminAsync(Guid? actorUserId)
     {
-        return await _context.DomainUsers
+        if (!actorUserId.HasValue) return false;
+        var actor = await _context.DomainUsers
             .Include(u => u.AdminRole)
-            .Include(u => u.FreelancerProfile)
-            .Include(u => u.ClientProfile)
-            .OrderByDescending(u => u.CreatedAt)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == actorUserId.Value);
+        return actor != null &&
+               !actor.IsSuspended &&
+               actor.Role == Role.Admin &&
+               (actor.AdminRoleId == null ||
+                (actor.AdminRole is { IsActive: true } r && r.PermissionsJson.Contains("\"*\"", StringComparison.Ordinal)));
+    }
+
+    public async Task<PagedItems<UserDto>> GetAllUsersAsync(int page = 1, int pageSize = 100)
+    {
+        var effectivePage = Math.Max(1, page);
+        var effectivePageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _context.DomainUsers
+            .AsNoTracking()
+            .OrderByDescending(u => u.CreatedAt);
+
+        var totalCount = await query.CountAsync();
+        var items = await query
+            .Skip((effectivePage - 1) * effectivePageSize)
+            .Take(effectivePageSize)
             .Select(u => new UserDto
             {
                 Id = u.Id,
@@ -34,6 +66,7 @@ public class UserService : IUserService
                 FirstName = u.FirstName,
                 LastName = u.LastName,
                 Role = u.Role.ToString(),
+                IsSuspended = u.IsSuspended,
                 AdminRoleName = u.Role == Role.Admin ? (u.AdminRole != null ? u.AdminRole.Name : "SuperAdmin") : null,
                 ProfileSummary = u.Role == Role.Freelancer && u.FreelancerProfile != null
                     ? u.FreelancerProfile.Headline
@@ -44,9 +77,11 @@ public class UserService : IUserService
                 CreatedAt = u.CreatedAt
             })
             .ToListAsync();
+
+        return new PagedItems<UserDto>(items, totalCount, effectivePage, effectivePageSize);
     }
 
-    public async Task<(bool Success, string[] Errors)> UpdateUserAsync(Guid id, UpdateUserDto request)
+    public async Task<(bool Success, string[] Errors)> UpdateUserAsync(Guid id, UpdateUserDto request, Guid? actorUserId = null)
     {
         var user = await _context.DomainUsers.FindAsync(id);
         if (user == null)
@@ -54,19 +89,71 @@ public class UserService : IUserService
             return (false, new[] { "Không tìm thấy người dùng." });
         }
 
-        user.FirstName = request.FirstName;
-        user.LastName = request.LastName;
-
-        if (Enum.TryParse<Role>(request.Role, true, out var role))
+        var actorIsSuperAdmin = await IsActorSuperAdminAsync(actorUserId);
+        if (user.Role == Role.Admin && !actorIsSuperAdmin)
         {
-            user.Role = role;
+            return (false, new[] { "Chỉ SuperAdmin mới có quyền chỉnh sửa tài khoản Quản trị viên." });
+        }
+
+        var oldRole = user.Role;
+        if (Enum.TryParse<Role>(request.Role, true, out var newRole) && newRole != oldRole)
+        {
+            if ((newRole == Role.Admin || oldRole == Role.Admin) && !actorIsSuperAdmin)
+            {
+                return (false, new[] { "Bạn không có quyền cấp hoặc thu hồi vai trò Quản trị viên." });
+            }
+            user.Role = newRole;
+        }
+
+        user.FirstName = request.FirstName?.Trim() ?? user.FirstName;
+        user.LastName = request.LastName?.Trim() ?? user.LastName;
+
+        if (request.IsSuspended.HasValue)
+        {
+            if (actorUserId == user.Id && request.IsSuspended.Value)
+            {
+                return (false, new[] { "Không thể tự khóa tài khoản đang đăng nhập." });
+            }
+            user.IsSuspended = request.IsSuspended.Value;
+        }
+
+        var identityUser = await _userManager.FindByIdAsync(user.IdentityId);
+        if (identityUser != null)
+        {
+            if (user.Role != oldRole)
+            {
+                var currentIdentityRoles = await _userManager.GetRolesAsync(identityUser);
+                if (currentIdentityRoles.Count > 0)
+                {
+                    await _userManager.RemoveFromRolesAsync(identityUser, currentIdentityRoles);
+                }
+                var roleName = user.Role.ToString();
+                if (_roleManager != null && !await _roleManager.RoleExistsAsync(roleName))
+                {
+                    await _roleManager.CreateAsync(new IdentityRole(roleName));
+                }
+                await _userManager.AddToRoleAsync(identityUser, roleName);
+            }
+
+            if (request.IsSuspended.HasValue)
+            {
+                await _userManager.SetLockoutEndDateAsync(
+                    identityUser,
+                    request.IsSuspended.Value ? DateTimeOffset.MaxValue : null);
+            }
+
+            if (user.Role != oldRole || request.IsSuspended.HasValue)
+            {
+                await _userManager.UpdateSecurityStampAsync(identityUser);
+            }
         }
 
         await _context.SaveChangesAsync();
+        _cache?.Remove($"auth:stamp:{user.Id}");
         return (true, Array.Empty<string>());
     }
 
-    public async Task<(bool Success, string[] Errors)> DeleteUserAsync(Guid id)
+    public async Task<(bool Success, string[] Errors)> DeleteUserAsync(Guid id, Guid? actorUserId = null)
     {
         var domainUser = await _context.DomainUsers.FindAsync(id);
         if (domainUser == null)
@@ -74,27 +161,25 @@ public class UserService : IUserService
             return (false, new[] { "Không tìm thấy người dùng." });
         }
 
+        if (domainUser.Role == Role.Admin && !await IsActorSuperAdminAsync(actorUserId))
+        {
+            return (false, new[] { "Chỉ SuperAdmin mới có quyền xóa tài khoản Quản trị viên." });
+        }
+
         if (await _context.Articles.AnyAsync(a => a.AuthorId == id))
         {
             return (false, new[] { "Không thể xóa tài khoản đang là tác giả bài viết CMS." });
         }
 
-        // Remove dependent records with Restrict foreign keys before removing DomainUser
-        var paymentTxs = await _context.PaymentTransactions
-            .Where(t => t.PayerId == id || t.PayeeId == id)
-            .ToListAsync();
-        if (paymentTxs.Count > 0) _context.PaymentTransactions.RemoveRange(paymentTxs);
+        var hasHistory =
+            await _context.Contracts.AnyAsync(c => c.FreelancerId == id || c.Project.ClientId == id) ||
+            await _context.PaymentTransactions.AnyAsync(t => t.PayerId == id || t.PayeeId == id) ||
+            await _context.Reviews.AnyAsync(r => r.ReviewerId == id || r.RevieweeId == id);
 
-        var reviews = await _context.Reviews
-            .Where(r => r.ReviewerId == id || r.RevieweeId == id)
-            .ToListAsync();
-        if (reviews.Count > 0) _context.Reviews.RemoveRange(reviews);
-
-        var contracts = await _context.Contracts
-            .Include(c => c.Project)
-            .Where(c => c.FreelancerId == id || c.Project.ClientId == id)
-            .ToListAsync();
-        if (contracts.Count > 0) _context.Contracts.RemoveRange(contracts);
+        if (hasHistory)
+        {
+            return (false, new[] { "Tài khoản đã phát sinh hợp đồng, thanh toán hoặc đánh giá. Vui lòng sử dụng chức năng Khóa tài khoản (Tạm ngưng) thay vì xóa vĩnh viễn." });
+        }
 
         var drafts = await _context.ContractDrafts
             .Where(d => d.CreatedById == id)
@@ -110,6 +195,7 @@ public class UserService : IUserService
 
         _context.DomainUsers.Remove(domainUser);
         await _context.SaveChangesAsync();
+        _cache?.Remove($"auth:stamp:{id}");
 
         if (identityUser != null)
         {
@@ -142,16 +228,31 @@ public class UserService : IUserService
 
         if (user.FreelancerProfile == null)
         {
-            var newProfile = new Domain.Entities.FreelancerProfile
+            try
             {
-                UserId = user.Id
-            };
-            _context.Add(newProfile);
-            await _context.SaveChangesAsync();
-            user.FreelancerProfile = newProfile;
+                var newProfile = new Domain.Entities.FreelancerProfile
+                {
+                    UserId = user.Id
+                };
+                _context.Add(newProfile);
+                await _context.SaveChangesAsync();
+                user.FreelancerProfile = newProfile;
+            }
+            catch (DbUpdateException)
+            {
+                _context.ChangeTracker.Clear();
+                user.FreelancerProfile = await _context.FreelancerProfiles
+                    .Include(fp => fp.PortfolioItems)
+                    .Include(fp => fp.WorkExperiences)
+                    .Include(fp => fp.Educations)
+                    .Include(fp => fp.Certifications)
+                    .Include(fp => fp.Languages)
+                    .FirstOrDefaultAsync(fp => fp.UserId == user.Id);
+            }
         }
 
-        var profile = user.FreelancerProfile;
+        var profile = user.FreelancerProfile!;
+        var utcNow = DateTime.UtcNow;
 
         return new FreelancerProfileDto
         {
@@ -173,7 +274,11 @@ public class UserService : IUserService
             BankName = profile.BankName,
             BankAccountNumber = profile.BankAccountNumber,
             BankAccountName = profile.BankAccountName,
-            Skills = user.VerifiedSkills.Select(vs => vs.Skill.Name).Distinct().ToList(),
+            Skills = user.VerifiedSkills
+                .Where(vs => vs.Status == VerifiedSkillStatus.Verified && (vs.ExpiredAt == null || vs.ExpiredAt > utcNow))
+                .Select(vs => vs.Skill.Name)
+                .Distinct()
+                .ToList(),
             PortfolioItems = profile.PortfolioItems.Select(p => new PortfolioItemDto
             {
                 Id = p.Id,
@@ -223,6 +328,25 @@ public class UserService : IUserService
         };
     }
 
+    private static readonly System.Text.RegularExpressions.Regex BankBinRegex = new(@"^\d{6}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex BankAccountRegex = new(@"^[A-Za-z0-9]{6,25}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private string? NormalizeProfileUrl(string? rawUrl, string fieldName, List<string> errors)
+    {
+        if (rawUrl == null) return null;
+        if (string.IsNullOrWhiteSpace(rawUrl)) return null;
+        if (_sanitizer != null)
+        {
+            if (!_sanitizer.TryNormalizeHttpUrl(rawUrl, out var normalized))
+            {
+                errors.Add($"{fieldName} phải là URL hợp lệ (http:// hoặc https://).");
+                return null;
+            }
+            return normalized;
+        }
+        return rawUrl.Trim();
+    }
+
     public async Task<(bool Success, string[] Errors)> UpdateFreelancerProfileAsync(string userId, UpdateFreelancerProfileDto request)
     {
         var user = await _context.DomainUsers
@@ -244,6 +368,25 @@ public class UserService : IUserService
             return (false, new[] { "Không tìm thấy hồ sơ Freelancer." });
         }
 
+        if (request.HourlyRate.HasValue && request.HourlyRate.Value < 0)
+            return (false, new[] { "Mức thù lao theo giờ không được âm." });
+
+        if (request.YearsOfExperience.HasValue && (request.YearsOfExperience.Value < 0 || request.YearsOfExperience.Value > 60))
+            return (false, new[] { "Số năm kinh nghiệm phải nằm trong khoảng 0 đến 60." });
+
+        var urlErrors = new List<string>();
+        var githubUrl = request.GithubUrl != null ? NormalizeProfileUrl(request.GithubUrl, "GitHub URL", urlErrors) : null;
+        var linkedinUrl = request.LinkedinUrl != null ? NormalizeProfileUrl(request.LinkedinUrl, "LinkedIn URL", urlErrors) : null;
+        var websiteUrl = request.WebsiteUrl != null ? NormalizeProfileUrl(request.WebsiteUrl, "Website URL", urlErrors) : null;
+
+        if (!string.IsNullOrWhiteSpace(request.BankBin) && !BankBinRegex.IsMatch(request.BankBin.Trim()))
+            urlErrors.Add("Mã BIN ngân hàng phải gồm đúng 6 chữ số.");
+        if (!string.IsNullOrWhiteSpace(request.BankAccountNumber) && !BankAccountRegex.IsMatch(request.BankAccountNumber.Trim()))
+            urlErrors.Add("Số tài khoản ngân hàng chỉ được chứa 6–25 ký tự chữ hoặc số.");
+
+        if (urlErrors.Count > 0)
+            return (false, urlErrors.ToArray());
+
         if (user.FreelancerProfile == null)
         {
             user.FreelancerProfile = new Domain.Entities.FreelancerProfile { UserId = user.Id };
@@ -251,27 +394,27 @@ public class UserService : IUserService
         }
 
         var profile = user.FreelancerProfile;
-        profile.Headline = request.Headline ?? string.Empty;
-        profile.HourlyRate = request.HourlyRate;
-        profile.YearsOfExperience = request.YearsOfExperience;
-        profile.IsAvailable = request.IsAvailable;
-        profile.Bio = request.Bio ?? string.Empty;
-        profile.City = request.City ?? string.Empty;
-        profile.Country = request.Country ?? string.Empty;
-        profile.Timezone = string.IsNullOrWhiteSpace(request.Timezone) ? "UTC+7" : request.Timezone;
-        profile.HoursPerWeek = string.IsNullOrWhiteSpace(request.HoursPerWeek) ? "> 30 hrs/week" : request.HoursPerWeek;
-        profile.GithubUrl = request.GithubUrl;
-        profile.LinkedinUrl = request.LinkedinUrl;
-        profile.WebsiteUrl = request.WebsiteUrl;
-        profile.BankBin = request.BankBin;
-        profile.BankName = request.BankName;
-        profile.BankAccountNumber = request.BankAccountNumber;
-        profile.BankAccountName = request.BankAccountName;
+        if (request.Headline != null) profile.Headline = request.Headline.Trim();
+        if (request.HourlyRate.HasValue) profile.HourlyRate = request.HourlyRate;
+        if (request.YearsOfExperience.HasValue) profile.YearsOfExperience = request.YearsOfExperience;
+        if (request.IsAvailable.HasValue) profile.IsAvailable = request.IsAvailable.Value;
+        if (request.Bio != null) profile.Bio = request.Bio.Trim();
+        if (request.City != null) profile.City = request.City.Trim();
+        if (request.Country != null) profile.Country = request.Country.Trim();
+        if (!string.IsNullOrWhiteSpace(request.Timezone)) profile.Timezone = request.Timezone.Trim();
+        if (!string.IsNullOrWhiteSpace(request.HoursPerWeek)) profile.HoursPerWeek = request.HoursPerWeek.Trim();
+        if (request.GithubUrl != null) profile.GithubUrl = githubUrl;
+        if (request.LinkedinUrl != null) profile.LinkedinUrl = linkedinUrl;
+        if (request.WebsiteUrl != null) profile.WebsiteUrl = websiteUrl;
+        if (request.BankBin != null) profile.BankBin = request.BankBin.Trim();
+        if (request.BankName != null) profile.BankName = request.BankName.Trim();
+        if (request.BankAccountNumber != null) profile.BankAccountNumber = request.BankAccountNumber.Trim();
+        if (request.BankAccountName != null) profile.BankAccountName = request.BankAccountName.Trim();
 
-        // Sync PortfolioItems
-        _context.PortfolioItems.RemoveRange(profile.PortfolioItems);
+        // Non-destructive partial collection sync: only replace a child list when explicitly sent (!= null)
         if (request.PortfolioItems != null)
         {
+            _context.PortfolioItems.RemoveRange(profile.PortfolioItems);
             foreach (var item in request.PortfolioItems)
             {
                 profile.PortfolioItems.Add(new PortfolioItem
@@ -280,19 +423,18 @@ public class UserService : IUserService
                     Title = item.Title,
                     Role = item.Role,
                     Description = item.Description,
-                    LiveUrl = item.LiveUrl,
-                    RepoUrl = item.RepoUrl,
+                    LiveUrl = NormalizeProfileUrl(item.LiveUrl, "Live URL", urlErrors),
+                    RepoUrl = NormalizeProfileUrl(item.RepoUrl, "Repository URL", urlErrors),
                     TechStackJson = JsonSerializer.Serialize(item.TechStack ?? new List<string>()),
                     ImageUrlsJson = JsonSerializer.Serialize(item.ImageUrls ?? new List<string>()),
-                    CompletedAt = item.CompletedAt
+                    CompletedAt = Domain.Common.DateTimeUtc.EnsureUtc(item.CompletedAt)
                 });
             }
         }
 
-        // Sync WorkExperiences
-        _context.WorkExperiences.RemoveRange(profile.WorkExperiences);
         if (request.WorkExperiences != null)
         {
+            _context.WorkExperiences.RemoveRange(profile.WorkExperiences);
             foreach (var exp in request.WorkExperiences)
             {
                 profile.WorkExperiences.Add(new WorkExperience
@@ -300,18 +442,17 @@ public class UserService : IUserService
                     FreelancerProfileId = profile.Id,
                     CompanyName = exp.CompanyName,
                     Position = exp.Position,
-                    StartDate = exp.StartDate.ToUniversalTime(),
-                    EndDate = exp.EndDate.HasValue ? exp.EndDate.Value.ToUniversalTime() : null,
+                    StartDate = Domain.Common.DateTimeUtc.EnsureUtc(exp.StartDate),
+                    EndDate = Domain.Common.DateTimeUtc.EnsureUtc(exp.EndDate),
                     IsCurrentRole = exp.IsCurrentRole,
                     Description = exp.Description
                 });
             }
         }
 
-        // Sync Educations
-        _context.Educations.RemoveRange(profile.Educations);
         if (request.Educations != null)
         {
+            _context.Educations.RemoveRange(profile.Educations);
             foreach (var edu in request.Educations)
             {
                 profile.Educations.Add(new Education
@@ -326,10 +467,9 @@ public class UserService : IUserService
             }
         }
 
-        // Sync Certifications
-        _context.Certifications.RemoveRange(profile.Certifications);
         if (request.Certifications != null)
         {
+            _context.Certifications.RemoveRange(profile.Certifications);
             foreach (var cert in request.Certifications)
             {
                 profile.Certifications.Add(new Certification
@@ -337,17 +477,16 @@ public class UserService : IUserService
                     FreelancerProfileId = profile.Id,
                     Name = cert.Name,
                     Issuer = cert.Issuer,
-                    IssueDate = cert.IssueDate.HasValue ? cert.IssueDate.Value.ToUniversalTime() : null,
+                    IssueDate = Domain.Common.DateTimeUtc.EnsureUtc(cert.IssueDate),
                     CredentialId = cert.CredentialId,
-                    CredentialUrl = cert.CredentialUrl
+                    CredentialUrl = NormalizeProfileUrl(cert.CredentialUrl, "Credential URL", urlErrors)
                 });
             }
         }
 
-        // Sync Languages
-        _context.Languages.RemoveRange(profile.Languages);
         if (request.Languages != null)
         {
+            _context.Languages.RemoveRange(profile.Languages);
             foreach (var lang in request.Languages)
             {
                 profile.Languages.Add(new LanguageProficiency
@@ -358,6 +497,71 @@ public class UserService : IUserService
                 });
             }
         }
+
+        if (urlErrors.Count > 0)
+            return (false, urlErrors.ToArray());
+
+        await _context.SaveChangesAsync();
+        return (true, Array.Empty<string>());
+    }
+
+    public async Task<(bool Success, string[] Errors)> UpdateAvailabilityAsync(string userId, bool isAvailable)
+    {
+        if (!Guid.TryParse(userId, out var userGuid))
+            return (false, new[] { "Mã người dùng không hợp lệ." });
+
+        var user = await _context.DomainUsers
+            .Include(u => u.FreelancerProfile)
+            .FirstOrDefaultAsync(u => u.Id == userGuid && u.Role == Role.Freelancer);
+
+        if (user == null)
+            return (false, new[] { "Không tìm thấy hồ sơ Freelancer." });
+
+        if (user.FreelancerProfile == null)
+        {
+            user.FreelancerProfile = new FreelancerProfile { UserId = user.Id, IsAvailable = isAvailable };
+            _context.FreelancerProfiles.Add(user.FreelancerProfile);
+        }
+        else
+        {
+            user.FreelancerProfile.IsAvailable = isAvailable;
+        }
+
+        await _context.SaveChangesAsync();
+        return (true, Array.Empty<string>());
+    }
+
+    public async Task<(bool Success, string[] Errors)> UpdateBankingAsync(string userId, UpdateBankingDto request)
+    {
+        if (!Guid.TryParse(userId, out var userGuid))
+            return (false, new[] { "Mã người dùng không hợp lệ." });
+
+        if (!BankBinRegex.IsMatch((request.BankBin ?? string.Empty).Trim()))
+            return (false, new[] { "Mã BIN ngân hàng phải gồm đúng 6 chữ số." });
+        if (string.IsNullOrWhiteSpace(request.BankName))
+            return (false, new[] { "Vui lòng chọn tên ngân hàng." });
+        if (!BankAccountRegex.IsMatch((request.BankAccountNumber ?? string.Empty).Trim()))
+            return (false, new[] { "Số tài khoản ngân hàng chỉ được chứa 6–25 ký tự chữ hoặc số." });
+        if (string.IsNullOrWhiteSpace(request.BankAccountName))
+            return (false, new[] { "Tên chủ tài khoản không được để trống." });
+
+        var user = await _context.DomainUsers
+            .Include(u => u.FreelancerProfile)
+            .FirstOrDefaultAsync(u => u.Id == userGuid && u.Role == Role.Freelancer);
+
+        if (user == null)
+            return (false, new[] { "Không tìm thấy hồ sơ Freelancer." });
+
+        if (user.FreelancerProfile == null)
+        {
+            user.FreelancerProfile = new FreelancerProfile { UserId = user.Id };
+            _context.FreelancerProfiles.Add(user.FreelancerProfile);
+        }
+
+        user.FreelancerProfile.BankBin = request.BankBin.Trim();
+        user.FreelancerProfile.BankName = request.BankName.Trim();
+        user.FreelancerProfile.BankAccountNumber = request.BankAccountNumber.Trim();
+        user.FreelancerProfile.BankAccountName = request.BankAccountName.Trim().ToUpperInvariant();
 
         await _context.SaveChangesAsync();
         return (true, Array.Empty<string>());
@@ -382,10 +586,11 @@ public class UserService : IUserService
             .Include(u => u.ReviewsReceived)
                 .ThenInclude(r => r.Reviewer)
             .AsSplitQuery()
-            .FirstOrDefaultAsync(u => u.Id == freelancerId && u.Role == Role.Freelancer);
+            .FirstOrDefaultAsync(u => u.Id == freelancerId && u.Role == Role.Freelancer && !u.IsSuspended);
 
         if (user == null) return null;
 
+        var utcNow = DateTime.UtcNow;
         var profile = user.FreelancerProfile;
         var reviews = user.ReviewsReceived
             .OrderByDescending(r => r.CreatedAt)
@@ -419,7 +624,11 @@ public class UserService : IUserService
             JobSuccessScore = profile?.JobSuccessScore ?? 100,
             AverageRating = reviews.Count > 0 ? Math.Round((decimal)reviews.Average(r => r.Rating), 1) : 0m,
             ReviewsCount = reviews.Count,
-            VerifiedSkills = user.VerifiedSkills.Select(vs => vs.Skill.Name).Distinct().ToList(),
+            VerifiedSkills = user.VerifiedSkills
+                .Where(vs => vs.Status == VerifiedSkillStatus.Verified && (vs.ExpiredAt == null || vs.ExpiredAt > utcNow))
+                .Select(vs => vs.Skill.Name)
+                .Distinct()
+                .ToList(),
             CompletedProjectsCount = user.ContractsAsFreelancer.Count(c => c.Status == ContractStatus.Completed),
             Reviews = reviews,
             PortfolioItems = profile?.PortfolioItems.Select(p => new PortfolioItemDto
@@ -471,24 +680,15 @@ public class UserService : IUserService
         };
     }
 
-    public async Task<List<PublicFreelancerDto>> GetPublicFreelancersAsync(string? skill = null, string? search = null)
+    public async Task<PagedItems<PublicFreelancerDto>> GetPublicFreelancersAsync(string? skill = null, string? search = null, int page = 1, int pageSize = 100)
     {
+        var effectivePage = Math.Max(1, page);
+        var effectivePageSize = Math.Clamp(pageSize, 1, 100);
+        var utcNow = DateTime.UtcNow;
+
         var query = _context.DomainUsers
-            .Include(u => u.FreelancerProfile)
-                .ThenInclude(fp => fp!.PortfolioItems)
-            .Include(u => u.FreelancerProfile)
-                .ThenInclude(fp => fp!.WorkExperiences)
-            .Include(u => u.FreelancerProfile)
-                .ThenInclude(fp => fp!.Educations)
-            .Include(u => u.FreelancerProfile)
-                .ThenInclude(fp => fp!.Certifications)
-            .Include(u => u.FreelancerProfile)
-                .ThenInclude(fp => fp!.Languages)
-            .Include(u => u.VerifiedSkills)
-                .ThenInclude(vs => vs.Skill)
-            .Include(u => u.ContractsAsFreelancer)
-            .Include(u => u.ReviewsReceived)
-            .Where(u => u.Role == Role.Freelancer && (u.FreelancerProfile == null || u.FreelancerProfile.IsAvailable));
+            .AsNoTracking()
+            .Where(u => u.Role == Role.Freelancer && !u.IsSuspended && (u.FreelancerProfile == null || u.FreelancerProfile.IsAvailable));
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -500,86 +700,82 @@ public class UserService : IUserService
                     EF.Functions.ILike(u.FreelancerProfile.Headline, pattern) ||
                     EF.Functions.ILike(u.FreelancerProfile.Bio, pattern)
                 )) ||
-                u.VerifiedSkills.Any(vs => EF.Functions.ILike(vs.Skill.Name, pattern)));
+                u.VerifiedSkills.Any(vs =>
+                    vs.Status == VerifiedSkillStatus.Verified &&
+                    (vs.ExpiredAt == null || vs.ExpiredAt > utcNow) &&
+                    EF.Functions.ILike(vs.Skill.Name, pattern)));
         }
 
         if (!string.IsNullOrWhiteSpace(skill) && skill != "all")
         {
             var skillPattern = skill.Trim();
-            query = query.Where(u => u.VerifiedSkills.Any(vs => EF.Functions.ILike(vs.Skill.Name, skillPattern)));
+            query = query.Where(u => u.VerifiedSkills.Any(vs =>
+                vs.Status == VerifiedSkillStatus.Verified &&
+                (vs.ExpiredAt == null || vs.ExpiredAt > utcNow) &&
+                EF.Functions.ILike(vs.Skill.Name, skillPattern)));
         }
 
-        var users = await query.AsNoTracking().AsSplitQuery().Take(100).ToListAsync();
+        var totalCount = await query.CountAsync();
 
-        return users.Select(u => new PublicFreelancerDto
+        var projected = await query
+            .OrderByDescending(u => u.FreelancerProfile != null ? u.FreelancerProfile.JobSuccessScore : 100m)
+            .ThenByDescending(u => u.CreatedAt)
+            .Skip((effectivePage - 1) * effectivePageSize)
+            .Take(effectivePageSize)
+            .Select(u => new
+            {
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                Headline = u.FreelancerProfile != null ? u.FreelancerProfile.Headline : string.Empty,
+                HourlyRate = u.FreelancerProfile != null ? u.FreelancerProfile.HourlyRate : null,
+                YearsOfExperience = u.FreelancerProfile != null ? u.FreelancerProfile.YearsOfExperience : null,
+                IsAvailable = u.FreelancerProfile == null || u.FreelancerProfile.IsAvailable,
+                Bio = u.FreelancerProfile != null ? u.FreelancerProfile.Bio : string.Empty,
+                City = u.FreelancerProfile != null ? u.FreelancerProfile.City : string.Empty,
+                Country = u.FreelancerProfile != null ? u.FreelancerProfile.Country : string.Empty,
+                Timezone = u.FreelancerProfile != null ? u.FreelancerProfile.Timezone : "UTC+7",
+                HoursPerWeek = u.FreelancerProfile != null ? u.FreelancerProfile.HoursPerWeek : "> 30 hrs/week",
+                GithubUrl = u.FreelancerProfile != null ? u.FreelancerProfile.GithubUrl : null,
+                LinkedinUrl = u.FreelancerProfile != null ? u.FreelancerProfile.LinkedinUrl : null,
+                WebsiteUrl = u.FreelancerProfile != null ? u.FreelancerProfile.WebsiteUrl : null,
+                JobSuccessScore = u.FreelancerProfile != null ? u.FreelancerProfile.JobSuccessScore : 100m,
+                RawAverageRating = u.ReviewsReceived.Select(r => (double?)r.Rating).Average(),
+                ReviewsCount = u.ReviewsReceived.Count(),
+                VerifiedSkills = u.VerifiedSkills
+                    .Where(vs => vs.Status == VerifiedSkillStatus.Verified && (vs.ExpiredAt == null || vs.ExpiredAt > utcNow))
+                    .Select(vs => vs.Skill.Name)
+                    .Distinct()
+                    .ToList(),
+                CompletedProjectsCount = u.ContractsAsFreelancer.Count(c => c.Status == ContractStatus.Completed)
+            })
+            .ToListAsync();
+
+        var items = projected.Select(u => new PublicFreelancerDto
         {
             Id = u.Id,
             FirstName = u.FirstName,
             LastName = u.LastName,
-            Headline = u.FreelancerProfile?.Headline ?? string.Empty,
-            HourlyRate = u.FreelancerProfile?.HourlyRate,
-            YearsOfExperience = u.FreelancerProfile?.YearsOfExperience,
-            IsAvailable = u.FreelancerProfile?.IsAvailable ?? true,
-            Bio = u.FreelancerProfile?.Bio ?? string.Empty,
-            City = u.FreelancerProfile?.City ?? string.Empty,
-            Country = u.FreelancerProfile?.Country ?? string.Empty,
-            Timezone = u.FreelancerProfile?.Timezone ?? "UTC+7",
-            HoursPerWeek = u.FreelancerProfile?.HoursPerWeek ?? "> 30 hrs/week",
-            GithubUrl = u.FreelancerProfile?.GithubUrl,
-            LinkedinUrl = u.FreelancerProfile?.LinkedinUrl,
-            WebsiteUrl = u.FreelancerProfile?.WebsiteUrl,
-            JobSuccessScore = u.FreelancerProfile?.JobSuccessScore ?? 100,
-            AverageRating = u.ReviewsReceived.Any() ? Math.Round((decimal)u.ReviewsReceived.Average(r => r.Rating), 1) : 0m,
-            ReviewsCount = u.ReviewsReceived.Count,
-            VerifiedSkills = u.VerifiedSkills.Select(vs => vs.Skill.Name).Distinct().ToList(),
-            CompletedProjectsCount = u.ContractsAsFreelancer.Count(c => c.Status == ContractStatus.Completed),
-            PortfolioItems = u.FreelancerProfile?.PortfolioItems.Select(p => new PortfolioItemDto
-            {
-                Id = p.Id,
-                Title = p.Title,
-                Role = p.Role,
-                Description = p.Description,
-                LiveUrl = p.LiveUrl,
-                RepoUrl = p.RepoUrl,
-                TechStack = DeserializeList(p.TechStackJson),
-                ImageUrls = DeserializeList(p.ImageUrlsJson),
-                CompletedAt = p.CompletedAt
-            }).ToList() ?? new List<PortfolioItemDto>(),
-            WorkExperiences = u.FreelancerProfile?.WorkExperiences.Select(w => new WorkExperienceDto
-            {
-                Id = w.Id,
-                CompanyName = w.CompanyName,
-                Position = w.Position,
-                StartDate = w.StartDate,
-                EndDate = w.EndDate,
-                IsCurrentRole = w.IsCurrentRole,
-                Description = w.Description
-            }).OrderByDescending(w => w.StartDate).ToList() ?? new List<WorkExperienceDto>(),
-            Educations = u.FreelancerProfile?.Educations.Select(e => new EducationDto
-            {
-                Id = e.Id,
-                School = e.School,
-                Degree = e.Degree,
-                FieldOfStudy = e.FieldOfStudy,
-                StartYear = e.StartYear,
-                EndYear = e.EndYear
-            }).OrderByDescending(e => e.StartYear).ToList() ?? new List<EducationDto>(),
-            Certifications = u.FreelancerProfile?.Certifications.Select(c => new CertificationDto
-            {
-                Id = c.Id,
-                Name = c.Name,
-                Issuer = c.Issuer,
-                IssueDate = c.IssueDate,
-                CredentialId = c.CredentialId,
-                CredentialUrl = c.CredentialUrl
-            }).OrderByDescending(c => c.IssueDate).ToList() ?? new List<CertificationDto>(),
-            Languages = u.FreelancerProfile?.Languages.Select(l => new LanguageProficiencyDto
-            {
-                Id = l.Id,
-                Language = l.Language,
-                ProficiencyLevel = l.ProficiencyLevel
-            }).ToList() ?? new List<LanguageProficiencyDto>()
+            Headline = u.Headline,
+            HourlyRate = u.HourlyRate,
+            YearsOfExperience = u.YearsOfExperience,
+            IsAvailable = u.IsAvailable,
+            Bio = u.Bio,
+            City = u.City,
+            Country = u.Country,
+            Timezone = u.Timezone,
+            HoursPerWeek = u.HoursPerWeek,
+            GithubUrl = u.GithubUrl,
+            LinkedinUrl = u.LinkedinUrl,
+            WebsiteUrl = u.WebsiteUrl,
+            JobSuccessScore = u.JobSuccessScore,
+            AverageRating = u.RawAverageRating.HasValue ? Math.Round((decimal)u.RawAverageRating.Value, 1) : 0m,
+            ReviewsCount = u.ReviewsCount,
+            VerifiedSkills = u.VerifiedSkills,
+            CompletedProjectsCount = u.CompletedProjectsCount
         }).ToList();
+
+        return new PagedItems<PublicFreelancerDto>(items, totalCount, effectivePage, effectivePageSize);
     }
 
     public async Task<ClientProfileDto?> GetClientProfileAsync(string userId)

@@ -9,24 +9,44 @@ namespace Infrastructure.Services;
 public class HandshakeService : IHandshakeService
 {
     private readonly AppDbContext _context;
+    private readonly IHtmlSanitizerService? _sanitizer;
 
-    public HandshakeService(AppDbContext context)
+    public HandshakeService(AppDbContext context, IHtmlSanitizerService? sanitizer = null)
     {
         _context = context;
+        _sanitizer = sanitizer;
     }
 
     public async Task<(bool Success, Guid InvitationId, string[] Errors)> SendInvitationAsync(SendInvitationDto request, string senderId)
     {
+        var senderGuid = Guid.Parse(senderId);
         var project = await _context.Projects.FindAsync(request.ProjectId);
-        if (project == null || project.ClientId != Guid.Parse(senderId))
+        if (project == null || project.ClientId != senderGuid)
         {
             return (false, Guid.Empty, new[] { "Không tìm thấy dự án hoặc bạn không có quyền gửi lời mời." });
         }
 
-        var freelancer = await _context.DomainUsers.FindAsync(request.FreelancerId);
-        if (freelancer == null || freelancer.Role != Role.Freelancer)
+        if (project.Status != ProjectStatus.Published)
         {
-            return (false, Guid.Empty, new[] { "Freelancer không tồn tại." });
+            return (false, Guid.Empty, new[] { "Chỉ có thể gửi lời mời khi dự án đang ở trạng thái Đang tuyển (Published)." });
+        }
+
+        if (request.ProposedBudget <= 0)
+        {
+            return (false, Guid.Empty, new[] { "Ngân sách đề xuất phải lớn hơn 0 VND." });
+        }
+
+        var startUtc = Domain.Common.DateTimeUtc.EnsureUtc(request.ProposedStartDate);
+        var endUtc = Domain.Common.DateTimeUtc.EnsureUtc(request.ProposedEndDate);
+        if (endUtc < startUtc)
+        {
+            return (false, Guid.Empty, new[] { "Ngày kết thúc dự kiến phải sau hoặc bằng ngày bắt đầu." });
+        }
+
+        var freelancer = await _context.DomainUsers.FindAsync(request.FreelancerId);
+        if (freelancer == null || freelancer.Role != Role.Freelancer || freelancer.IsSuspended)
+        {
+            return (false, Guid.Empty, new[] { "Freelancer không tồn tại hoặc đang bị tạm khóa." });
         }
 
         // Check if there's already an active contract
@@ -36,33 +56,56 @@ public class HandshakeService : IHandshakeService
             return (false, Guid.Empty, new[] { "Dự án này đã có hợp đồng đang hoạt động." });
         }
 
+        var hasOpenInvitation = await _context.Invitations.AnyAsync(i =>
+            i.ProjectId == request.ProjectId &&
+            i.FreelancerId == request.FreelancerId &&
+            (i.Status == InvitationStatus.Draft ||
+             i.Status == InvitationStatus.Sent ||
+             i.Status == InvitationStatus.Viewed ||
+             i.Status == InvitationStatus.Countered));
+        if (hasOpenInvitation)
+        {
+            return (false, Guid.Empty, new[] { "Bạn đã gửi lời mời đang chờ phản hồi tới ứng viên này cho dự án này." });
+        }
+
+        var safeHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContractContentHtml) : request.ContractContentHtml;
+        var utcNow = DateTime.UtcNow;
+
         var invitation = new Invitation
         {
             ProjectId = request.ProjectId,
             FreelancerId = request.FreelancerId,
-            SenderId = Guid.Parse(senderId),
+            SenderId = senderGuid,
             Status = InvitationStatus.Sent,
-            ExpiresAt = DateTime.UtcNow.AddDays(7),
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            ExpiresAt = utcNow.AddDays(7),
+            CreatedAt = utcNow,
+            UpdatedAt = utcNow
         };
 
         var draft = new ContractDraft
         {
             VersionNumber = 1,
             ProposedBudget = request.ProposedBudget,
-            ProposedStartDate = request.ProposedStartDate,
-            ProposedEndDate = request.ProposedEndDate,
-            ContractContentHtml = request.ContractContentHtml,
+            ProposedStartDate = startUtc,
+            ProposedEndDate = endUtc,
+            ContractContentHtml = safeHtml,
             ContractContentJson = request.ContractContentJson,
-            CreatedById = Guid.Parse(senderId),
+            CreatedById = senderGuid,
             Status = ContractDraftStatus.Sent,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = utcNow
         };
 
         invitation.ContractDrafts.Add(draft);
         _context.Invitations.Add(invitation);
-        
+        _context.Notifications.Add(new Notification
+        {
+            UserId = request.FreelancerId,
+            Title = "Lời mời hợp tác mới",
+            Message = $"Bạn nhận được lời mời tham gia dự án '{project.Title}'.",
+            Type = NotificationType.ContractUpdate,
+            CreatedAt = utcNow
+        });
+
         await _context.SaveChangesAsync();
 
         return (true, invitation.Id, Array.Empty<string>());
@@ -71,6 +114,7 @@ public class HandshakeService : IHandshakeService
     public async Task<(bool Success, string[] Errors)> CounterOfferAsync(Guid invitationId, CounterOfferDto request, string userId)
     {
         var invitation = await _context.Invitations
+            .Include(i => i.Project)
             .Include(i => i.ContractDrafts)
             .FirstOrDefaultAsync(i => i.Id == invitationId);
 
@@ -78,6 +122,11 @@ public class HandshakeService : IHandshakeService
         if (invitation.Status == InvitationStatus.Accepted || invitation.Status == InvitationStatus.Declined || invitation.Status == InvitationStatus.Expired)
         {
             return (false, new[] { "Không thể thương lượng lời mời đã đóng." });
+        }
+
+        if (invitation.Project == null || invitation.Project.Status != ProjectStatus.Published)
+        {
+            return (false, new[] { "Dự án không còn mở để thương lượng." });
         }
 
         if (invitation.IsExpired(DateTime.UtcNow))
@@ -94,140 +143,208 @@ public class HandshakeService : IHandshakeService
             return (false, new[] { "Bạn không có quyền thương lượng lời mời này." });
         }
 
+        if (request.ProposedBudget <= 0)
+        {
+            return (false, new[] { "Ngân sách đề xuất phải lớn hơn 0 VND." });
+        }
+
+        var startUtc = Domain.Common.DateTimeUtc.EnsureUtc(request.ProposedStartDate);
+        var endUtc = Domain.Common.DateTimeUtc.EnsureUtc(request.ProposedEndDate);
+        if (endUtc < startUtc)
+        {
+            return (false, new[] { "Ngày kết thúc dự kiến phải sau hoặc bằng ngày bắt đầu." });
+        }
+
         var latestDraft = invitation.ContractDrafts.OrderByDescending(d => d.VersionNumber).First();
+        if (latestDraft.CreatedById == userGuid)
+        {
+            return (false, new[] { "Bạn đã gửi đề nghị mới nhất. Vui lòng chờ đối tác phản hồi." });
+        }
+
         latestDraft.Status = ContractDraftStatus.Countered;
+        var safeHtml = _sanitizer != null ? _sanitizer.SanitizeRichHtml(request.ContractContentHtml) : request.ContractContentHtml;
+        var utcNow = DateTime.UtcNow;
 
         var newDraft = new ContractDraft
         {
             VersionNumber = latestDraft.VersionNumber + 1,
             ProposedBudget = request.ProposedBudget,
-            ProposedStartDate = request.ProposedStartDate,
-            ProposedEndDate = request.ProposedEndDate,
-            ContractContentHtml = request.ContractContentHtml,
+            ProposedStartDate = startUtc,
+            ProposedEndDate = endUtc,
+            ContractContentHtml = safeHtml,
             ContractContentJson = request.ContractContentJson,
             CreatedById = userGuid,
             Status = ContractDraftStatus.Sent,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = utcNow
         };
 
         invitation.ContractDrafts.Add(newDraft);
         invitation.Status = InvitationStatus.Countered;
-        invitation.UpdatedAt = DateTime.UtcNow;
+        invitation.UpdatedAt = utcNow;
+
+        var notifyTarget = userGuid == invitation.FreelancerId ? invitation.SenderId : invitation.FreelancerId;
+        _context.Notifications.Add(new Notification
+        {
+            UserId = notifyTarget,
+            Title = "Có đề xuất thương lượng mới",
+            Message = $"Đối tác đã gửi bản thảo v{newDraft.VersionNumber} cho dự án '{invitation.Project.Title}'.",
+            Type = NotificationType.ContractUpdate,
+            CreatedAt = utcNow
+        });
 
         await _context.SaveChangesAsync();
         return (true, Array.Empty<string>());
     }
 
-    public async Task<(bool Success, string[] Errors)> AcceptInvitationAsync(Guid invitationId, string userId)
+    public async Task<(bool Success, string[] Errors)> AcceptInvitationAsync(
+        Guid invitationId,
+        string userId,
+        Guid? expectedDraftId = null,
+        int? expectedVersionNumber = null)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync();
-        try
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync<(bool Success, string[] Errors)>(async () =>
         {
-            var invitation = await _context.Invitations
-                .Include(i => i.ContractDrafts)
-                .Include(i => i.Project)
-                .FirstOrDefaultAsync(i => i.Id == invitationId);
-
-            if (invitation == null) return (false, new[] { "Không tìm thấy lời mời." });
-            if (invitation.Status == InvitationStatus.Accepted || invitation.Status == InvitationStatus.Declined || invitation.Status == InvitationStatus.Expired)
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            try
             {
-                return (false, new[] { "Lời mời này đã hoàn thành hoặc đã hết hạn." });
-            }
+                var invitation = await _context.Invitations
+                    .Include(i => i.ContractDrafts)
+                    .Include(i => i.Project)
+                    .FirstOrDefaultAsync(i => i.Id == invitationId);
 
-            if (invitation.IsExpired(DateTime.UtcNow))
-            {
-                invitation.Status = InvitationStatus.Expired;
-                invitation.UpdatedAt = DateTime.UtcNow;
+                if (invitation == null) return (false, new[] { "Không tìm thấy lời mời." });
+                if (invitation.Status == InvitationStatus.Accepted || invitation.Status == InvitationStatus.Declined || invitation.Status == InvitationStatus.Expired)
+                {
+                    return (false, new[] { "Lời mời này đã hoàn thành hoặc đã hết hạn." });
+                }
+
+                if (invitation.Project == null || invitation.Project.Status != ProjectStatus.Published)
+                {
+                    return (false, new[] { "Dự án không ở trạng thái sẵn sàng ký hợp đồng." });
+                }
+
+                var utcNow = DateTime.UtcNow;
+                if (invitation.IsExpired(utcNow))
+                {
+                    invitation.Status = InvitationStatus.Expired;
+                    invitation.UpdatedAt = utcNow;
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                    return (false, new[] { "Lời mời này đã hết hạn phản hồi." });
+                }
+
+                var userGuid = Guid.Parse(userId);
+                if (invitation.FreelancerId != userGuid && invitation.SenderId != userGuid)
+                {
+                    return (false, new[] { "Bạn không có quyền thao tác trên lời mời này." });
+                }
+
+                var hasActiveContract = await _context.Contracts.AnyAsync(c => c.ProjectId == invitation.ProjectId && c.Status == ContractStatus.Active);
+                if (hasActiveContract)
+                {
+                    return (false, new[] { "Dự án này đã có hợp đồng đang hoạt động. Không thể kích hoạt thêm hợp đồng." });
+                }
+
+                var latestDraft = invitation.ContractDrafts.OrderByDescending(d => d.VersionNumber).First();
+                if (latestDraft.CreatedById == userGuid)
+                {
+                    return (false, new[] { "Bạn không thể tự chấp nhận đề nghị của chính mình. Đang chờ đối tác xác nhận." });
+                }
+
+                if ((expectedDraftId.HasValue && latestDraft.Id != expectedDraftId.Value) ||
+                    (expectedVersionNumber.HasValue && latestDraft.VersionNumber != expectedVersionNumber.Value))
+                {
+                    return (false, new[] { "Bản thảo hợp đồng vừa có phiên bản mới hơn. Vui lòng tải lại để xem điều khoản mới nhất." });
+                }
+
+                if (latestDraft.ProposedBudget <= 0)
+                {
+                    return (false, new[] { "Ngân sách đề xuất trong bản thảo không hợp lệ." });
+                }
+
+                latestDraft.Status = ContractDraftStatus.Accepted;
+                invitation.Status = InvitationStatus.Accepted;
+                invitation.UpdatedAt = utcNow;
+
+                var startUtc = Domain.Common.DateTimeUtc.EnsureUtc(latestDraft.ProposedStartDate);
+                var endUtc = Domain.Common.DateTimeUtc.EnsureUtc(latestDraft.ProposedEndDate);
+
+                var contract = new Contract
+                {
+                    ProjectId = invitation.ProjectId,
+                    FreelancerId = invitation.FreelancerId,
+                    AcceptedDraftId = latestDraft.Id,
+                    AgreedBudget = latestDraft.ProposedBudget,
+                    StartDate = startUtc,
+                    EndDate = endUtc,
+                    Status = ContractStatus.Active,
+                    CreatedAt = utcNow,
+                    UpdatedAt = utcNow
+                };
+
+                var initialMilestone = new Milestone
+                {
+                    ContractId = contract.Id,
+                    Title = "Giai đoạn 1: Triển khai & Nghiệm thu toàn bộ phạm vi dự án",
+                    Description = $"Bàn giao sản phẩm theo đúng điều khoản cam kết trong hợp đồng dự án '{invitation.Project.Title}'.",
+                    Amount = latestDraft.ProposedBudget,
+                    DueDate = endUtc,
+                    Status = MilestoneStatus.InProgress,
+                    CreatedAt = utcNow,
+                    UpdatedAt = utcNow
+                };
+
+                contract.Milestones.Add(initialMilestone);
+                _context.Contracts.Add(contract);
+
+                invitation.Project.Status = ProjectStatus.InProgress;
+                invitation.Project.UpdatedAt = utcNow;
+
+                var otherInvitations = await _context.Invitations
+                    .Where(i => i.ProjectId == invitation.ProjectId && i.Id != invitationId && i.Status != InvitationStatus.Accepted && i.Status != InvitationStatus.Declined)
+                    .ToListAsync();
+
+                foreach (var oi in otherInvitations)
+                {
+                    oi.Status = InvitationStatus.Expired;
+                    oi.UpdatedAt = utcNow;
+                }
+
+                var notifyOther = userGuid == invitation.FreelancerId ? invitation.SenderId : invitation.FreelancerId;
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = notifyOther,
+                    Title = "Hợp đồng đã được kích hoạt",
+                    Message = $"Đối tác đã chấp nhận điều khoản và kích hoạt hợp đồng cho dự án '{invitation.Project.Title}'.",
+                    Type = NotificationType.ContractUpdate,
+                    CreatedAt = utcNow
+                });
+
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-                return (false, new[] { "Lời mời này đã hết hạn phản hồi." });
+
+                return (true, Array.Empty<string>());
             }
-
-            var userGuid = Guid.Parse(userId);
-            if (invitation.FreelancerId != userGuid && invitation.SenderId != userGuid)
+            catch (DbUpdateConcurrencyException)
             {
-                return (false, new[] { "Bạn không có quyền thao tác trên lời mời này." });
+                await transaction.RollbackAsync();
+                return (false, new[] { "Lời mời hoặc dự án vừa được cập nhật bởi thao tác khác. Vui lòng tải lại trang." });
             }
-
-            // Concurrency Check: strict check for active contracts
-            var hasActiveContract = await _context.Contracts.AnyAsync(c => c.ProjectId == invitation.ProjectId && c.Status == ContractStatus.Active);
-            if (hasActiveContract)
+            catch (DbUpdateException)
             {
-                return (false, new[] { "Dự án này đã có hợp đồng đang hoạt động. Không thể kích hoạt thêm hợp đồng." });
+                await transaction.RollbackAsync();
+                return (false, new[] { "Dự án này đã có hợp đồng đang hoạt động hoặc dữ liệu xung đột." });
             }
-
-            var latestDraft = invitation.ContractDrafts.OrderByDescending(d => d.VersionNumber).First();
-            if (latestDraft.CreatedById == userGuid)
-            {
-                return (false, new[] { "Bạn không thể tự chấp nhận đề nghị của chính mình. Đang chờ đối tác xác nhận." });
-            }
-
-            latestDraft.Status = ContractDraftStatus.Accepted;
-            invitation.Status = InvitationStatus.Accepted;
-            invitation.UpdatedAt = DateTime.UtcNow;
-
-            var contract = new Contract
-            {
-                ProjectId = invitation.ProjectId,
-                FreelancerId = invitation.FreelancerId,
-                AcceptedDraftId = latestDraft.Id,
-                AgreedBudget = latestDraft.ProposedBudget,
-                StartDate = latestDraft.ProposedStartDate,
-                EndDate = latestDraft.ProposedEndDate,
-                Status = ContractStatus.Active,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            // Auto-seed initial Milestone 1 so the contract is immediately executable
-            var initialMilestone = new Milestone
-            {
-                ContractId = contract.Id,
-                Title = "Giai đoạn 1: Triển khai & Nghiệm thu toàn bộ phạm vi dự án",
-                Description = $"Bàn giao sản phẩm theo đúng điều khoản cam kết trong hợp đồng dự án '{invitation.Project?.Title ?? "NASH"}'.",
-                Amount = latestDraft.ProposedBudget,
-                DueDate = latestDraft.ProposedEndDate,
-                Status = MilestoneStatus.InProgress,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            contract.Milestones.Add(initialMilestone);
-            _context.Contracts.Add(contract);
-
-            // Update project status to InProgress
-            if (invitation.Project != null)
-            {
-                invitation.Project.Status = ProjectStatus.InProgress;
-                invitation.Project.UpdatedAt = DateTime.UtcNow;
-            }
-
-            // Cancel/Expire all other pending invitations for this project
-            var otherInvitations = await _context.Invitations
-                .Where(i => i.ProjectId == invitation.ProjectId && i.Id != invitationId && i.Status != InvitationStatus.Accepted && i.Status != InvitationStatus.Declined)
-                .ToListAsync();
-
-            foreach (var oi in otherInvitations)
-            {
-                oi.Status = InvitationStatus.Expired;
-                oi.UpdatedAt = DateTime.UtcNow;
-            }
-
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            return (true, Array.Empty<string>());
-        }
-        catch (Exception ex)
-        {
-            await transaction.RollbackAsync();
-            return (false, new[] { $"Lỗi khi chấp nhận hợp đồng: {ex.Message}" });
-        }
+        });
     }
 
     public async Task<(bool Success, string[] Errors)> DeclineInvitationAsync(Guid invitationId, string userId)
     {
-        var invitation = await _context.Invitations.FindAsync(invitationId);
+        var invitation = await _context.Invitations
+            .Include(i => i.Project)
+            .Include(i => i.ContractDrafts)
+            .FirstOrDefaultAsync(i => i.Id == invitationId);
         if (invitation == null) return (false, new[] { "Không tìm thấy lời mời." });
 
         var userGuid = Guid.Parse(userId);
@@ -236,8 +353,32 @@ public class HandshakeService : IHandshakeService
             return (false, new[] { "Bạn không có quyền thao tác trên lời mời này." });
         }
 
+        if (invitation.Status == InvitationStatus.Accepted ||
+            invitation.Status == InvitationStatus.Declined ||
+            invitation.Status == InvitationStatus.Expired)
+        {
+            return (false, new[] { "Không thể từ chối lời mời đã chấp nhận, đã từ chối hoặc đã hết hạn." });
+        }
+
+        var utcNow = DateTime.UtcNow;
         invitation.Status = InvitationStatus.Declined;
-        invitation.UpdatedAt = DateTime.UtcNow;
+        invitation.UpdatedAt = utcNow;
+
+        var latestDraft = invitation.ContractDrafts.OrderByDescending(d => d.VersionNumber).FirstOrDefault();
+        if (latestDraft != null && latestDraft.Status == ContractDraftStatus.Sent)
+        {
+            latestDraft.Status = ContractDraftStatus.Rejected;
+        }
+
+        var notifyTarget = userGuid == invitation.FreelancerId ? invitation.SenderId : invitation.FreelancerId;
+        _context.Notifications.Add(new Notification
+        {
+            UserId = notifyTarget,
+            Title = "Lời mời hợp tác đã bị từ chối",
+            Message = $"Đối tác đã từ chối lời mời cho dự án '{invitation.Project?.Title ?? "NASH"}'.",
+            Type = NotificationType.ContractUpdate,
+            CreatedAt = utcNow
+        });
 
         await _context.SaveChangesAsync();
         return (true, Array.Empty<string>());
@@ -290,6 +431,13 @@ public class HandshakeService : IHandshakeService
 
         if (invitation.Project.ClientId != parsedUserId && invitation.FreelancerId != parsedUserId)
             return null;
+
+        if (invitation.FreelancerId == parsedUserId && invitation.Status == InvitationStatus.Sent)
+        {
+            invitation.Status = InvitationStatus.Viewed;
+            invitation.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+        }
 
         return MapToDto(invitation);
     }

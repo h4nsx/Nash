@@ -1,3 +1,4 @@
+using Application.Common.Interfaces;
 using Application.Common.Models;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,11 +8,11 @@ namespace Api.Controllers;
 [Route("api/v1/[controller]")]
 public class MetaController : ControllerBase
 {
-    private readonly IWebHostEnvironment _env;
+    private readonly ISystemSettingsService _settingsService;
 
-    public MetaController(IWebHostEnvironment env)
+    public MetaController(ISystemSettingsService settingsService)
     {
-        _env = env;
+        _settingsService = settingsService;
     }
 
     [HttpGet]
@@ -21,10 +22,19 @@ public class MetaController : ControllerBase
         {
             Service = "NASH API",
             Version = "1.0.0",
-            Environment = _env.EnvironmentName,
             Timestamp = DateTime.UtcNow
         };
 
         return Ok(ApiResponse<object>.Ok(meta, requestId: HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet("keep-alive")]
+    public async Task<ActionResult<ApiResponse<object>>> GetKeepAliveStatus()
+    {
+        var raw = await _settingsService.GetRawSettingsAsync();
+        var enabled = !raw.TryGetValue("System:KeepAliveEnabled", out var val)
+                      || !string.Equals(val, "false", StringComparison.OrdinalIgnoreCase);
+
+        return Ok(ApiResponse<object>.Ok(new { Enabled = enabled }));
     }
 }

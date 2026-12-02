@@ -1,11 +1,10 @@
 using System.Security.Claims;
 using Api.Authorization;
+using Api.Helpers;
 using Application.Common.Interfaces;
 using Application.Common.Models;
-using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace Api.Controllers;
 
@@ -15,58 +14,24 @@ namespace Api.Controllers;
 public class WorkController : ControllerBase
 {
     private readonly IWorkService _workService;
-    private readonly AppDbContext? _context;
 
-    public WorkController(IWorkService workService, AppDbContext? context = null)
+    public WorkController(IWorkService workService)
     {
         _workService = workService;
-        _context = context;
     }
 
     [Authorize(Roles = "Admin")]
     [AdminPermission("cms")]
     [HttpGet("admin/contracts")]
-    public async Task<ActionResult<ApiResponse<object>>> GetAdminContracts([FromQuery] string? status = null, [FromQuery] string? search = null)
+    public async Task<ActionResult<ApiResponse<List<AdminContractSummaryDto>>>> GetAdminContracts(
+        [FromQuery] string? status = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 100)
     {
-        var query = _context.Contracts
-            .Include(c => c.Project)
-                .ThenInclude(p => p.Client)
-            .Include(c => c.Freelancer)
-            .AsNoTracking()
-            .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(status) && status != "All")
-        {
-            query = query.Where(c => c.Status.ToString() == status);
-        }
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = search.Trim().ToLower();
-            query = query.Where(c =>
-                (c.Project != null && c.Project.Title.ToLower().Contains(term)) ||
-                (c.Project != null && c.Project.Client != null && c.Project.Client.Email.ToLower().Contains(term)) ||
-                (c.Freelancer != null && c.Freelancer.Email.ToLower().Contains(term)));
-        }
-
-        var list = await query
-            .OrderByDescending(c => c.CreatedAt)
-            .Take(100)
-            .Select(c => new
-            {
-                c.Id,
-                ProjectTitle = c.Project != null ? c.Project.Title : "N/A",
-                ClientEmail = c.Project != null && c.Project.Client != null ? c.Project.Client.Email : "N/A",
-                FreelancerEmail = c.Freelancer != null ? c.Freelancer.Email : "N/A",
-                TotalAmount = c.AgreedBudget,
-                Status = c.Status.ToString(),
-                c.StartDate,
-                c.EndDate,
-                c.CreatedAt
-            })
-            .ToListAsync();
-
-        return Ok(ApiResponse<object>.Ok(list));
+        var result = await _workService.GetAdminContractsAsync(status, search, page, pageSize);
+        this.SetPaginationHeaders(result);
+        return Ok(ApiResponse<List<AdminContractSummaryDto>>.Ok(result.Items));
     }
 
     [HttpGet("contracts")]

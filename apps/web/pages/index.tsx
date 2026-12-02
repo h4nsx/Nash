@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { safeJsonLd } from '@/lib/sanitize';
 import { ArrowRight, Check, ArrowUpRight, ShieldCheck, Zap, Handshake } from 'lucide-react';
 
 const homeJsonLd = {
@@ -40,7 +41,7 @@ export default function HomePage() {
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(homeJsonLd) }}
         />
       </Head>
       

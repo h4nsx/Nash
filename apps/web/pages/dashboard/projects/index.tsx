@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import {
   Search,
   Briefcase,
@@ -57,6 +58,8 @@ export default function ProjectsExplorePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSkillFilter, setSelectedSkillFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'all' | 'saved' | 'matched'>('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
 
   // Project details modal
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -232,7 +235,7 @@ export default function ProjectsExplorePage() {
           
           <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border">
             <button
-              onClick={() => setActiveTab('all')}
+              onClick={() => { setActiveTab('all'); setPage(1); }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                 activeTab === 'all'
                   ? 'bg-primary text-white shadow-2xs'
@@ -242,7 +245,7 @@ export default function ProjectsExplorePage() {
               Tất cả ({projects.length})
             </button>
             <button
-              onClick={() => setActiveTab('matched')}
+              onClick={() => { setActiveTab('matched'); setPage(1); }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                 activeTab === 'matched'
                   ? 'bg-primary text-white shadow-2xs'
@@ -252,7 +255,7 @@ export default function ProjectsExplorePage() {
               Phù hợp với tôi ({projects.filter(isFreelancerEligible).length})
             </button>
             <button
-              onClick={() => setActiveTab('saved')}
+              onClick={() => { setActiveTab('saved'); setPage(1); }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                 activeTab === 'saved'
                   ? 'bg-primary text-white shadow-2xs'
@@ -267,7 +270,7 @@ export default function ProjectsExplorePage() {
             {availableSkills.length > 0 && (
               <select
                 value={selectedSkillFilter}
-                onChange={(e) => setSelectedSkillFilter(e.target.value)}
+                onChange={(e) => { setSelectedSkillFilter(e.target.value); setPage(1); }}
                 className="rounded-lg border border-border bg-surface py-1.5 px-2.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="all">Tất cả kỹ năng</option>
@@ -285,7 +288,7 @@ export default function ProjectsExplorePage() {
                 type="text"
                 placeholder="Tìm tiêu đề, nội dung..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                 className="w-full rounded-lg border border-border bg-surface py-1.5 pl-9 pr-3 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>
@@ -311,8 +314,9 @@ export default function ProjectsExplorePage() {
             </p>
           </div>
         ) : (
+          <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredProjects.map((project) => {
+            {paginateItems(filteredProjects, page, pageSize).map((project) => {
               const isSaved = savedProjectIds.includes(project.id);
               const eligible = isFreelancerEligible(project);
 
@@ -404,6 +408,14 @@ export default function ProjectsExplorePage() {
                 </div>
               );
             })}
+          </div>
+          <Pagination
+            page={page}
+            total={filteredProjects.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            scrollToTop
+          />
           </div>
         )}
 

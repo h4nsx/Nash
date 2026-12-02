@@ -1,6 +1,8 @@
 import { useState, useEffect, useId } from 'react';
+import type { GetStaticProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { apiGetCached } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
@@ -37,13 +39,57 @@ export interface Skill {
   name: string;
 }
 
-export default function FreelancersExplorePage() {
+export const getStaticProps: GetStaticProps<{
+  initialFreelancers: PublicFreelancer[];
+  initialSkills: Skill[];
+}> = async () => {
+  const serverOrigin = process.env.BACKEND_API_ORIGIN?.replace(/\/$/, '');
+  const apiBase = serverOrigin
+    ? `${serverOrigin}/api/v1`
+    : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+
+  let initialFreelancers: PublicFreelancer[] = [];
+  let initialSkills: Skill[] = [];
+
+  try {
+    const [flRes, skillRes] = await Promise.allSettled([
+      fetch(`${apiBase}/users/freelancers`, { signal: AbortSignal.timeout(4000) }),
+      fetch(`${apiBase}/skills`, { signal: AbortSignal.timeout(4000) }),
+    ]);
+
+    if (flRes.status === 'fulfilled' && flRes.value.ok) {
+      const json = (await flRes.value.json()) as { success?: boolean; data?: PublicFreelancer[] };
+      if (json.success && Array.isArray(json.data)) initialFreelancers = json.data;
+    }
+
+    if (skillRes.status === 'fulfilled' && skillRes.value.ok) {
+      const json = (await skillRes.value.json()) as { success?: boolean; data?: Skill[] };
+      if (json.success && Array.isArray(json.data)) initialSkills = json.data;
+    }
+  } catch {
+    // Fallback to empty arrays if API is unreachable during build
+  }
+
+  return {
+    props: { initialFreelancers, initialSkills },
+    revalidate: 60,
+  };
+};
+
+export default function FreelancersExplorePage({
+  initialFreelancers = [],
+  initialSkills = [],
+}: {
+  initialFreelancers?: PublicFreelancer[];
+  initialSkills?: Skill[];
+}) {
+  const router = useRouter();
   const { user } = useAuth();
   const searchInputId = useId();
 
-  const [freelancers, setFreelancers] = useState<PublicFreelancer[]>([]);
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [freelancers, setFreelancers] = useState<PublicFreelancer[]>(initialFreelancers);
+  const [skills, setSkills] = useState<Skill[]>(initialSkills);
+  const [loading, setLoading] = useState(initialFreelancers.length === 0);
   const [error, setError] = useState<string | null>(null);
 
   // Filters & Modals
@@ -86,8 +132,21 @@ export default function FreelancersExplorePage() {
   };
 
   useEffect(() => {
+    if (initialFreelancers.length > 0 && initialSkills.length > 0) return;
     fetchFreelancersAndSkills();
-  }, []);
+  }, [initialFreelancers.length, initialSkills.length]);
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    if (typeof router.query.skill === 'string' && router.query.skill.trim()) {
+      setSelectedSkill(router.query.skill.trim());
+      setPage(1);
+    }
+    if (typeof router.query.search === 'string' && router.query.search.trim()) {
+      setSearchQuery(router.query.search.trim());
+      setPage(1);
+    }
+  }, [router.isReady, router.query.skill, router.query.search]);
 
   const formatCurrency = (val?: number) => {
     if (!val) return 'Thương lượng';
@@ -199,7 +258,7 @@ export default function FreelancersExplorePage() {
                   id={searchInputId}
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                   placeholder="Tìm theo tên người làm, chuyên môn (.NET, React, SQL, DevOps)..."
                   className="w-full rounded-lg border border-border bg-surface-subtle py-2 pl-10 pr-4 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:bg-surface focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
                 />
@@ -209,7 +268,7 @@ export default function FreelancersExplorePage() {
               <div className="w-full md:w-56">
                 <select
                   value={selectedSkill}
-                  onChange={(e) => setSelectedSkill(e.target.value)}
+                  onChange={(e) => { setSelectedSkill(e.target.value); setPage(1); }}
                   className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-2xs"
                 >
                   <option value="all">Tất cả kỹ năng xác thực</option>
@@ -225,7 +284,7 @@ export default function FreelancersExplorePage() {
               <div className="w-full md:w-52">
                 <select
                   value={experienceFilter}
-                  onChange={(e) => setExperienceFilter(e.target.value)}
+                  onChange={(e) => { setExperienceFilter(e.target.value); setPage(1); }}
                   className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-2xs"
                 >
                   <option value="all">Mọi mức kinh nghiệm</option>
@@ -246,6 +305,7 @@ export default function FreelancersExplorePage() {
                     setSearchQuery('');
                     setSelectedSkill('all');
                     setExperienceFilter('all');
+                    setPage(1);
                   }}
                   className="text-primary hover:underline font-semibold ml-2 cursor-pointer"
                 >

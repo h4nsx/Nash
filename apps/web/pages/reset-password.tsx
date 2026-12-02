@@ -2,6 +2,7 @@ import { useState, useEffect, useId } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { apiClient, ApiException } from '@/lib/api/client';
 import { ArrowLeft, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export default function ResetPasswordPage() {
@@ -57,8 +58,8 @@ export default function ResetPasswordPage() {
     }
     if (!newPassword) {
       nextErrors.newPassword = 'Vui lòng nhập mật khẩu mới.';
-    } else if (newPassword.length < 6) {
-      nextErrors.newPassword = 'Mật khẩu mới phải có tối thiểu 6 ký tự.';
+    } else if (newPassword.length < 8) {
+      nextErrors.newPassword = 'Mật khẩu mới phải có tối thiểu 8 ký tự.';
     }
     if (!confirmPassword) {
       nextErrors.confirmPassword = 'Vui lòng nhập lại mật khẩu mới.';
@@ -74,21 +75,21 @@ export default function ResetPasswordPage() {
     setErrorMessage('');
 
     try {
-      const res = await fetch('/api/v1/auth/reset-password', {
+      await apiClient('/auth/reset-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, token, newPassword }),
+        body: JSON.stringify({ email: emailTrimmed, token: token.trim(), newPassword }),
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || 'Đặt lại mật khẩu thất bại.');
-      }
 
       setStatus('success');
     } catch (err: unknown) {
       setStatus('error');
-      setErrorMessage(err instanceof Error ? err.message : 'Có lỗi xảy ra.');
+      setErrorMessage(
+        err instanceof ApiException
+          ? err.error.message
+          : err instanceof Error
+          ? err.message
+          : 'Có lỗi xảy ra.'
+      );
     } finally {
       setLoading(false);
     }
@@ -214,7 +215,7 @@ export default function ResetPasswordPage() {
                       if (fieldErrors.newPassword) setFieldErrors((prev) => ({ ...prev, newPassword: undefined }));
                     }}
                     aria-invalid={Boolean(fieldErrors.newPassword)}
-                    placeholder="Tối thiểu 6 ký tự"
+                    placeholder="Tối thiểu 8 ký tự"
                     className={`block w-full rounded-lg border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-text-muted focus:outline-none focus:ring-2 shadow-xs pr-10 transition-colors ${
                       fieldErrors.newPassword
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'

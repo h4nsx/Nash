@@ -48,6 +48,17 @@ public class MatchEngineService : IMatchEngineService
         if (project.Status != ProjectStatus.Published)
             return (false, new List<MatchDto>(), new[] { "Chỉ có thể tìm kiếm ứng viên cho dự án đã xuất bản." });
 
+        if (!project.SkillRequirements.Any())
+            return (false, new List<MatchDto>(), new[] { "Dự án cần có ít nhất một yêu cầu kỹ năng để chạy Smart Match." });
+
+        var utcNow = DateTime.UtcNow;
+
+        var dismissedIds = (await _context.Matches
+            .AsNoTracking()
+            .Where(m => m.ProjectId == projectId && m.Status == MatchStatus.Dismissed)
+            .Select(m => m.FreelancerId)    
+            .ToListAsync()).ToHashSet();
+
         var mandatorySkillIds = project.SkillRequirements
             .Where(r => r.IsMandatory)
             .Select(r => r.SkillId)
@@ -59,6 +70,7 @@ public class MatchEngineService : IMatchEngineService
             .Include(u => u.VerifiedSkills)
                 .ThenInclude(vs => vs.Skill)
             .Where(u => u.Role == Role.Freelancer
+                     && !u.IsSuspended
                      && u.FreelancerProfile != null
                      && u.FreelancerProfile.IsAvailable);
 
@@ -66,7 +78,9 @@ public class MatchEngineService : IMatchEngineService
         {
             var sid = reqSkillId;
             freelancerQuery = freelancerQuery.Where(u => u.VerifiedSkills.Any(
-                vs => vs.SkillId == sid && vs.Status == VerifiedSkillStatus.Verified));
+                vs => vs.SkillId == sid &&
+                      vs.Status == VerifiedSkillStatus.Verified &&
+                      (vs.ExpiredAt == null || vs.ExpiredAt > utcNow)));
         }
 
         var freelancers = await freelancerQuery.AsSplitQuery().ToListAsync();
@@ -74,8 +88,17 @@ public class MatchEngineService : IMatchEngineService
         var candidates = new List<RankedMatchCandidate>();
         var matchVersion = "match-v1";
 
+        var estimatedHours = project.Scope switch
+        {
+            ProjectScope.Small => 40m,
+            ProjectScope.Large => 320m,
+            _ => 160m
+        };
+
         foreach (var freelancer in freelancers)
         {
+            if (dismissedIds.Contains(freelancer.Id)) continue;
+
             var profile = freelancer.FreelancerProfile!;
             if (!profile.IsAvailable) continue;
 
@@ -83,7 +106,16 @@ public class MatchEngineService : IMatchEngineService
             bool eligible = true;
             foreach (var req in mandatoryReqs)
             {
-                if (!freelancer.VerifiedSkills.Any(vs => vs.SkillId == req.SkillId && vs.Status == VerifiedSkillStatus.Verified))
+                if (!freelancer.VerifiedSkills.Any(vs =>
+                        vs.SkillId == req.SkillId &&
+                        vs.Status == VerifiedSkillStatus.Verified &&
+                        (vs.ExpiredAt == null || vs.ExpiredAt > utcNow)))
+                {
+                    eligible = false;
+                    break;
+                }
+                if (req.MinimumExperienceYears.HasValue && req.MinimumExperienceYears.Value > 0 &&
+                    (!profile.YearsOfExperience.HasValue || profile.YearsOfExperience.Value < req.MinimumExperienceYears.Value))
                 {
                     eligible = false;
                     break;
@@ -97,45 +129,39 @@ public class MatchEngineService : IMatchEngineService
             int mandatoryCovered = 0;
             int verifiedMatches = 0;
 
-            if (project.SkillRequirements.Any())
+            int matchedSkills = 0;
+            foreach (var req in project.SkillRequirements)
             {
-                int matchedSkills = 0;
-                foreach (var req in project.SkillRequirements)
+                bool isVerified = freelancer.VerifiedSkills.Any(vs =>
+                    vs.SkillId == req.SkillId &&
+                    vs.Status == VerifiedSkillStatus.Verified &&
+                    (vs.ExpiredAt == null || vs.ExpiredAt > utcNow));
+                if (isVerified)
                 {
-                    bool isVerified = freelancer.VerifiedSkills.Any(vs => vs.SkillId == req.SkillId && vs.Status == VerifiedSkillStatus.Verified);
-                    if (isVerified)
-                    {
-                        matchedSkills++;
-                        verifiedMatches++;
-                        if (req.IsMandatory) mandatoryCovered++;
-                    }
-                }
-
-                decimal skillRatio = (decimal)matchedSkills / project.SkillRequirements.Count;
-                score += skillRatio * 40m;
-
-                decimal verifiedRatio = (decimal)verifiedMatches / project.SkillRequirements.Count;
-                score += verifiedRatio * 25m;
-
-                if (matchedSkills > 0)
-                {
-                    reasonCodes.Add("required_skill");
-                    reasons.Add($"Đáp ứng {matchedSkills}/{project.SkillRequirements.Count} kỹ năng yêu cầu.");
-                }
-                if (verifiedMatches > 0)
-                {
-                    reasonCodes.Add("verified_skill");
-                    reasons.Add($"Có {verifiedMatches} kỹ năng đã qua kiểm định xác thực.");
+                    matchedSkills++;
+                    verifiedMatches++;
+                    if (req.IsMandatory) mandatoryCovered++;
                 }
             }
-            else
+
+            decimal skillRatio = (decimal)matchedSkills / project.SkillRequirements.Count;
+            score += skillRatio * 40m;
+
+            decimal verifiedRatio = (decimal)verifiedMatches / project.SkillRequirements.Count;
+            score += verifiedRatio * 25m;
+
+            if (matchedSkills > 0)
             {
-                score += 65m;
+                reasonCodes.Add("required_skill");
+                reasons.Add($"Đáp ứng {matchedSkills}/{project.SkillRequirements.Count} kỹ năng yêu cầu.");
+            }
+            if (verifiedMatches > 0)
+            {
+                reasonCodes.Add("verified_skill");
+                reasons.Add($"Có {verifiedMatches} kỹ năng đã qua kiểm định xác thực.");
             }
 
-            var maxExpReq = project.SkillRequirements.Any()
-                ? (project.SkillRequirements.Max(r => r.MinimumExperienceYears) ?? 0)
-                : 0;
+            var maxExpReq = project.SkillRequirements.Max(r => r.MinimumExperienceYears) ?? 0;
             int levelExpReq = project.ExperienceLevel switch
             {
                 ExperienceLevel.Expert => 5,
@@ -150,12 +176,8 @@ public class MatchEngineService : IMatchEngineService
                 reasonCodes.Add("experience");
                 reasons.Add($"Kinh nghiệm ({profile.YearsOfExperience} năm) đạt yêu cầu dự án ({project.ExperienceLevel}).");
             }
-            else if (!profile.YearsOfExperience.HasValue && effectiveExpReq <= 1)
-            {
-                score += 10m;
-            }
 
-            if (project.PricingType == PricingType.Hourly && project.HourlyRateMax.HasValue && profile.HourlyRate.HasValue)
+            if (project.PricingType == PricingType.Hourly && project.HourlyRateMax.HasValue && profile.HourlyRate.HasValue && profile.HourlyRate.Value > 0)
             {
                 if (profile.HourlyRate.Value <= project.HourlyRateMax.Value)
                 {
@@ -164,20 +186,14 @@ public class MatchEngineService : IMatchEngineService
                     reasons.Add("Mức thù lao theo giờ phù hợp ngân sách.");
                 }
             }
-            else if (project.BudgetMax.HasValue && profile.HourlyRate.HasValue)
+            else if (project.BudgetMax.HasValue && profile.HourlyRate.HasValue && profile.HourlyRate.Value > 0)
             {
-                if (profile.HourlyRate.Value * 40 <= project.BudgetMax.Value)
+                if (profile.HourlyRate.Value * estimatedHours <= project.BudgetMax.Value)
                 {
                     score += 10m;
                     reasonCodes.Add("budget_fit");
                     reasons.Add("Ngân sách phù hợp với mức thù lao đề xuất.");
                 }
-            }
-            else
-            {
-                score += 10m;
-                reasonCodes.Add("budget_fit");
-                reasons.Add("Phù hợp khung ngân sách dự án.");
             }
 
             if (profile.IsAvailable)
@@ -201,7 +217,7 @@ public class MatchEngineService : IMatchEngineService
                 MatchVersion = matchVersion,
                 ReasonsJson = JsonSerializer.Serialize(payload),
                 Status = MatchStatus.Generated,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = utcNow
             };
 
             candidates.Add(new RankedMatchCandidate
@@ -227,39 +243,82 @@ public class MatchEngineService : IMatchEngineService
             oldMatch.Status = MatchStatus.Expired;
         }
 
+        var existingViewed = await _context.Matches
+            .Where(m => m.ProjectId == projectId && m.Status == MatchStatus.Viewed)
+            .ToDictionaryAsync(m => m.FreelancerId);
+
         var top3 = MatchRanker.RankTop(candidates, 3);
+        var persistedMatches = new List<(Match Match, User Freelancer, List<string> Codes, List<string> Reasons)>();
+
         foreach (var item in top3)
         {
-            item.Match.Status = MatchStatus.Recommended;
+            if (existingViewed.TryGetValue(item.FreelancerId, out var viewedMatch))
+            {
+                viewedMatch.Score = item.Match.Score;
+                viewedMatch.MatchVersion = item.Match.MatchVersion;
+                viewedMatch.ReasonsJson = item.Match.ReasonsJson;
+                persistedMatches.Add((viewedMatch, item.Freelancer, item.ReasonCodes, item.Reasons));
+            }
+            else
+            {
+                item.Match.Status = MatchStatus.Recommended;
+                _context.Matches.Add(item.Match);
+                persistedMatches.Add((item.Match, item.Freelancer, item.ReasonCodes, item.Reasons));
+            }
         }
 
-        _context.Matches.AddRange(top3.Select(x => x.Match));
         await _context.SaveChangesAsync();
 
-        var dtos = top3.Select(x => MapToDto(x.Match, x.Freelancer, x.ReasonCodes, x.Reasons)).ToList();
+        var dtos = persistedMatches.Select(x => MapToDto(x.Match, x.Freelancer, x.Codes, x.Reasons, utcNow)).ToList();
         return (true, dtos, Array.Empty<string>());
     }
 
     public async Task<List<MatchDto>> GetMatchesForProjectAsync(Guid projectId, string clientId)
     {
+        var utcNow = DateTime.UtcNow;
+        var project = await _context.Projects
+            .Include(p => p.SkillRequirements)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId && p.ClientId == Guid.Parse(clientId));
+
+        if (project == null) return new List<MatchDto>();
+
         var matches = await _context.Matches
             .Include(m => m.Freelancer)
                 .ThenInclude(f => f.FreelancerProfile)
             .Include(m => m.Freelancer)
                 .ThenInclude(f => f.VerifiedSkills)
                     .ThenInclude(vs => vs.Skill)
+            .AsNoTracking()
             .Where(m => m.ProjectId == projectId &&
-                        m.Project.ClientId == Guid.Parse(clientId) &&
-                        m.Status != MatchStatus.Expired)
-            .OrderByDescending(m => m.Score)
-            .ThenBy(m => m.FreelancerId)
+                        (m.Status == MatchStatus.Recommended || m.Status == MatchStatus.Viewed))
             .ToListAsync();
 
-        return matches.Select(m =>
+        var rankedCandidates = matches.Select(m =>
         {
             var (codes, reasons) = ParseReasonsJson(m.ReasonsJson);
-            return MapToDto(m, m.Freelancer, codes, reasons);
-        }).ToList();
+            var activeSkills = m.Freelancer.VerifiedSkills
+                .Where(vs => vs.Status == VerifiedSkillStatus.Verified && (vs.ExpiredAt == null || vs.ExpiredAt > utcNow))
+                .Select(vs => vs.SkillId)
+                .ToHashSet();
+            var mandatoryCovered = project.SkillRequirements.Count(r => r.IsMandatory && activeSkills.Contains(r.SkillId));
+            var verifiedCovered = project.SkillRequirements.Count(r => activeSkills.Contains(r.SkillId));
+
+            return new RankedMatchCandidate
+            {
+                Match = m,
+                Freelancer = m.Freelancer,
+                ReasonCodes = codes,
+                Reasons = reasons,
+                MandatoryCoveredCount = mandatoryCovered,
+                VerifiedCoveredCount = verifiedCovered,
+                IsAvailable = m.Freelancer.FreelancerProfile?.IsAvailable ?? false
+            };
+        });
+
+        return MatchRanker.RankTop(rankedCandidates, 3)
+            .Select(x => MapToDto(x.Match, x.Freelancer, x.ReasonCodes, x.Reasons, utcNow))
+            .ToList();
     }
 
     public async Task<(bool Success, string[] Errors)> UpdateMatchStatusAsync(Guid matchId, MatchStatus status, string clientId)
@@ -270,13 +329,25 @@ public class MatchEngineService : IMatchEngineService
 
         if (match == null) return (false, new[] { "Không tìm thấy kết quả phù hợp." });
 
+        var allowed = (match.Status, status) switch
+        {
+            (MatchStatus.Recommended, MatchStatus.Viewed) => true,
+            (MatchStatus.Recommended, MatchStatus.Dismissed) => true,
+            (MatchStatus.Viewed, MatchStatus.Dismissed) => true,
+            _ when match.Status == status => true,
+            _ => false
+        };
+
+        if (!allowed)
+            return (false, new[] { "Chuyển trạng thái ứng viên không hợp lệ." });
+
         match.Status = status;
         await _context.SaveChangesAsync();
 
         return (true, Array.Empty<string>());
     }
 
-    private static MatchDto MapToDto(Match m, User freelancer, List<string> codes, List<string> reasons)
+    private static MatchDto MapToDto(Match m, User freelancer, List<string> codes, List<string> reasons, DateTime utcNow)
     {
         var profile = freelancer.FreelancerProfile;
         return new MatchDto
@@ -290,7 +361,7 @@ public class MatchEngineService : IMatchEngineService
             YearsOfExperience = profile?.YearsOfExperience,
             JobSuccessScore = profile?.JobSuccessScore ?? 100m,
             VerifiedSkills = freelancer.VerifiedSkills
-                .Where(vs => vs.Status == VerifiedSkillStatus.Verified && vs.Skill != null)
+                .Where(vs => vs.Status == VerifiedSkillStatus.Verified && (vs.ExpiredAt == null || vs.ExpiredAt > utcNow) && vs.Skill != null)
                 .Select(vs => vs.Skill.Name)
                 .Distinct()
                 .ToList(),

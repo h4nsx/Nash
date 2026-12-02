@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Application.Common.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
@@ -12,6 +13,7 @@ public class SystemSettingsService : ISystemSettingsService
     private readonly IMemoryCache _cache;
     private const string CacheKey = "SystemSettings";
     private const string MaskedPassword = "********";
+    private static readonly Regex GaIdRegex = new(@"^$|^G-[A-Z0-9]{6,16}$", RegexOptions.Compiled);
 
     public SystemSettingsService(AppDbContext context, IMemoryCache cache)
     {
@@ -65,7 +67,20 @@ public class SystemSettingsService : ISystemSettingsService
         if (key == "Smtp:Password" && value == MaskedPassword)
             return (true, Array.Empty<string>());
 
-        await UpsertSettingAsync(key, value);
+        if (key == "Seo:GoogleAnalyticsId" && !GaIdRegex.IsMatch((value ?? string.Empty).Trim()))
+            return (false, new[] { "Mã Google Analytics phải có định dạng hợp lệ (ví dụ: G-XXXXXXXXXX)." });
+
+        if (key is "Smtp:Host" or "Smtp:Port")
+        {
+            var existing = await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == key);
+            if (existing != null && !string.Equals(existing.Value, value, StringComparison.Ordinal))
+            {
+                var pwdSetting = await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "Smtp:Password");
+                if (pwdSetting != null) pwdSetting.Value = string.Empty;
+            }
+        }
+
+        await UpsertSettingAsync(key, value ?? string.Empty);
         await _context.SaveChangesAsync();
         _cache.Remove(CacheKey);
         return (true, Array.Empty<string>());
@@ -75,6 +90,27 @@ public class SystemSettingsService : ISystemSettingsService
     {
         if (settings == null || settings.Count == 0)
             return (false, new[] { "Không có dữ liệu cài đặt." });
+
+        if (settings.TryGetValue("Seo:GoogleAnalyticsId", out var gaId) &&
+            !GaIdRegex.IsMatch((gaId ?? string.Empty).Trim()))
+        {
+            return (false, new[] { "Mã Google Analytics phải có định dạng hợp lệ (ví dụ: G-XXXXXXXXXX)." });
+        }
+
+        var existingHost = await _context.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "Smtp:Host");
+        var existingPort = await _context.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == "Smtp:Port");
+        var hostChanged = settings.TryGetValue("Smtp:Host", out var newHost) &&
+                          existingHost != null &&
+                          !string.Equals(existingHost.Value, newHost ?? string.Empty, StringComparison.Ordinal);
+        var portChanged = settings.TryGetValue("Smtp:Port", out var newPort) &&
+                          existingPort != null &&
+                          !string.Equals(existingPort.Value, newPort ?? string.Empty, StringComparison.Ordinal);
+
+        if ((hostChanged || portChanged) &&
+            (!settings.TryGetValue("Smtp:Password", out var newPwd) || string.IsNullOrWhiteSpace(newPwd) || newPwd == MaskedPassword))
+        {
+            return (false, new[] { "Vui lòng nhập lại mật khẩu SMTP khi thay đổi máy chủ hoặc cổng SMTP." });
+        }
 
         foreach (var kv in settings)
         {

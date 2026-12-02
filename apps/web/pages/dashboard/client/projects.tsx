@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, apiUploadFile, ApiException } from '@/lib/api/client';
+import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { FreelancerProfileModal } from '@/components/modals/FreelancerProfileModal';
 import { OfferComposerModal } from '@/components/modals/OfferComposerModal';
 import {
@@ -122,6 +123,8 @@ export default function ClientProjectsPage() {
   // Search & Filter state
   const [projectSearch, setProjectSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | number>('all');
+  const [projectsPage, setProjectsPage] = useState(1);
+  const PROJECTS_PAGE_SIZE = 6;
 
   // Create / Edit Wizard state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -667,7 +670,7 @@ export default function ClientProjectsPage() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {filteredProjects.map((proj) => {
+                {paginateItems(filteredProjects, projectsPage, PROJECTS_PAGE_SIZE).map((proj) => {
                   const isSelected = proj.id === selectedProjectId;
                   const statusMeta = PROJECT_STATUS_META[proj.status] || PROJECT_STATUS_META[0];
                   return (
@@ -721,6 +724,12 @@ export default function ClientProjectsPage() {
                     </div>
                   );
                 })}
+                <Pagination
+                  page={projectsPage}
+                  total={filteredProjects.length}
+                  pageSize={PROJECTS_PAGE_SIZE}
+                  onPageChange={setProjectsPage}
+                />
               </div>
             )}
           </div>
