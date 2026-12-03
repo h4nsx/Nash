@@ -18,49 +18,67 @@ function decodeUnverifiedPayload(token: string): Record<string, unknown> | null 
   }
 }
 
+function getEdgeEnv(name: string): string | undefined {
+  const fromProcess = process.env[name];
+  if (fromProcess) return fromProcess;
+  const netlifyEnv = (
+    globalThis as unknown as {
+      Netlify?: { env?: { get?: (key: string) => string | undefined } };
+    }
+  ).Netlify?.env;
+  return netlifyEnv?.get?.(name);
+}
+
 async function verifySessionToken(
-  token: string
-): Promise<{ valid: boolean; role: string | null }> {
-  const secret = process.env.JWT_SECRET;
+  rawToken: string
+): Promise<{ valid: boolean; role: string | null; reason: string }> {
+  const token = rawToken.includes('%') ? decodeURIComponent(rawToken) : rawToken;
+  const secret = getEdgeEnv('JWT_SECRET');
 
   if (secret) {
     try {
-      const key = new TextEncoder().encode(secret);
+      const key = new TextEncoder().encode(secret.trim());
       const { payload } = await jwtVerify(token, key, {
-        issuer: process.env.JWT_ISSUER || 'nash-api',
-        audience: process.env.JWT_AUDIENCE || 'nash-web',
+        issuer: (getEdgeEnv('JWT_ISSUER') || 'nash-api').trim(),
+        audience: (getEdgeEnv('JWT_AUDIENCE') || 'nash-web').trim(),
       });
       const roleClaim =
         payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ??
         payload.role;
-      return { valid: true, role: typeof roleClaim === 'string' ? roleClaim : null };
-    } catch {
-      return { valid: false, role: null };
+      return { valid: true, role: typeof roleClaim === 'string' ? roleClaim : null, reason: 'ok' };
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : 'verify_failed';
+      return { valid: false, role: null, reason: code };
     }
   }
 
   // Fallback for local dev only if JWT_SECRET is omitted in .env.local (still enforces exp!)
   if (process.env.NODE_ENV === 'production') {
-    return { valid: false, role: null };
+    return { valid: false, role: null, reason: 'missing_jwt_secret' };
   }
 
   const payload = decodeUnverifiedPayload(token);
-  if (!payload) return { valid: false, role: null };
+  if (!payload) return { valid: false, role: null, reason: 'malformed_jwt' };
   const exp = typeof payload.exp === 'number' ? payload.exp : 0;
   if (!exp || exp * 1000 <= Date.now()) {
-    return { valid: false, role: null };
+    return { valid: false, role: null, reason: 'expired' };
   }
   const roleClaim =
     payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ??
     payload.role;
-  return { valid: true, role: typeof roleClaim === 'string' ? roleClaim : null };
+  return { valid: true, role: typeof roleClaim === 'string' ? roleClaim : null, reason: 'ok_dev' };
 }
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const token = request.cookies.get('X-Access-Token')?.value;
-  const session = token ? await verifySessionToken(token) : { valid: false, role: null };
+  const session = token
+    ? await verifySessionToken(token)
+    : { valid: false, role: null, reason: 'no_cookie' };
   const hasInvalidCookie = Boolean(token) && !session.valid;
   const isAuthenticated = session.valid;
   const role = session.role;
@@ -69,6 +87,7 @@ export async function middleware(request: NextRequest) {
     if (hasInvalidCookie) {
       response.cookies.delete('X-Access-Token');
     }
+    response.headers.set('X-Auth-Status', session.reason);
     return response;
   };
 
