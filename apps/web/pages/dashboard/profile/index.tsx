@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { groupWorkExperiencesByCompany, groupEducationsBySchool } from '@/lib/workExperience';
 import {
   Briefcase,
   GraduationCap,
@@ -365,19 +366,38 @@ export default function ProfileViewPage() {
               {(!profile?.workExperiences || profile.workExperiences.length === 0) ? (
                 <p className="text-2xs text-text-muted italic">Chưa có kinh nghiệm làm việc nào được liệt kê.</p>
               ) : (
-                <div className="space-y-4">
-                  {profile.workExperiences.map((exp) => (
-                    <div key={exp.id} className="relative pl-6 border-l-2 border-primary/30 space-y-1">
-                      <div className="absolute -left-1.5 top-1 h-3 w-3 rounded-full bg-primary" />
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-foreground">{exp.position}</span>
-                        <span className="text-3xs text-text-muted">
-                          {new Date(exp.startDate).toLocaleDateString('vi-VN')} -{' '}
-                          {exp.isCurrentRole ? 'Hiện tại' : (exp.endDate ? new Date(exp.endDate).toLocaleDateString('vi-VN') : '')}
+                <div className="space-y-5">
+                  {groupWorkExperiencesByCompany(profile.workExperiences).map((group) => (
+                    <div key={group.companyKey} className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-primary">{group.companyName}</div>
+                        <span className="text-3xs font-medium text-text-muted">
+                          {group.roles.length > 1 ? `${group.roles.length} vị trí · ` : ''}
+                          {group.totalDurationLabel}
                         </span>
                       </div>
-                      <div className="text-2xs font-semibold text-primary">{exp.companyName}</div>
-                      <p className="text-2xs text-text-secondary leading-relaxed pt-1">{exp.description}</p>
+                      <div className="space-y-3 pl-5 border-l-2 border-primary/30">
+                        {group.roles.map(({ item: exp, durationLabel }) => (
+                          <div key={exp.id} className="relative space-y-1">
+                            <div className="absolute -left-[25px] top-1 h-2.5 w-2.5 rounded-full bg-primary border-2 border-surface" />
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-foreground">{exp.position}</span>
+                              <span className="text-3xs text-text-muted">
+                                {new Date(exp.startDate).toLocaleDateString('vi-VN')} -{' '}
+                                {exp.isCurrentRole
+                                  ? 'Hiện tại'
+                                  : exp.endDate
+                                  ? new Date(exp.endDate).toLocaleDateString('vi-VN')
+                                  : ''}{' '}
+                                · {durationLabel}
+                              </span>
+                            </div>
+                            {exp.description && (
+                              <p className="text-2xs text-text-secondary leading-relaxed pt-0.5">{exp.description}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -467,12 +487,30 @@ export default function ProfileViewPage() {
               {(!profile?.educations || profile.educations.length === 0) ? (
                 <p className="text-2xs text-text-muted italic">Chưa cập nhật học vấn.</p>
               ) : (
-                <div className="space-y-2.5">
-                  {profile.educations.map((edu) => (
-                    <div key={edu.id} className="text-xs space-y-0.5">
-                      <div className="font-bold text-foreground">{edu.school}</div>
-                      <div className="text-2xs text-text-secondary">{edu.degree} - {edu.fieldOfStudy}</div>
-                      <div className="text-3xs text-text-muted">{edu.startYear} - {edu.endYear || 'Hiện tại'}</div>
+                <div className="space-y-3.5">
+                  {groupEducationsBySchool(profile.educations).map((group) => (
+                    <div key={group.schoolKey} className="space-y-1.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <div className="font-bold text-primary">{group.school}</div>
+                        {group.programs.length > 1 && group.yearSpanLabel && (
+                          <span className="text-3xs text-text-muted">{group.yearSpanLabel}</span>
+                        )}
+                      </div>
+                      <div className={group.programs.length > 1 ? 'space-y-2 pl-4 border-l-2 border-primary/25' : 'space-y-1'}>
+                        {group.programs.map(({ item: edu, originalIndex }) => (
+                          <div key={edu.id || originalIndex} className="relative space-y-0.5">
+                            {group.programs.length > 1 && (
+                              <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-primary" />
+                            )}
+                            <div className="text-2xs font-medium text-foreground">
+                              {[edu.degree, edu.fieldOfStudy].filter(Boolean).join(' - ') || 'Chương trình học'}
+                            </div>
+                            <div className="text-3xs text-text-muted">
+                              {edu.startYear} - {edu.endYear || 'Hiện tại'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>

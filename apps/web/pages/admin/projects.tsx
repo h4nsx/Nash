@@ -32,11 +32,12 @@ interface AdminProjectItem {
 }
 
 const STATUS_META: Record<number, { label: string; badge: string }> = {
-  0: { label: 'Bản nháp', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
-  1: { label: 'Đang tuyển', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  2: { label: 'Đang thực hiện', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
-  3: { label: 'Hoàn thành', badge: 'bg-brand-50 text-primary border-brand-200' },
-  4: { label: 'Đã đóng / Hủy', badge: 'bg-surface-subtle text-text-muted border-border' },
+  1: { label: 'Bản nháp', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+  2: { label: 'Đang tuyển', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  3: { label: 'Đang thực hiện', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
+  4: { label: 'Hoàn thành', badge: 'bg-brand-50 text-primary border-brand-200' },
+  5: { label: 'Đã đóng', badge: 'bg-surface-subtle text-text-muted border-border' },
+  6: { label: 'Đã hủy', badge: 'bg-surface-subtle text-text-muted border-border' },
 };
 
 const formatBudget = (p: AdminProjectItem) => {
@@ -171,11 +172,12 @@ export default function AdminProjectsPage() {
             <div className="flex flex-wrap gap-1.5">
               {[
                 { key: 'all', label: 'Tất cả' },
-                { key: '1', label: 'Đang tuyển' },
-                { key: '2', label: 'Đang thực hiện' },
-                { key: '3', label: 'Hoàn thành' },
-                { key: '0', label: 'Bản nháp' },
-                { key: '4', label: 'Đã đóng' },
+                { key: '2', label: 'Đang tuyển' },
+                { key: '3', label: 'Đang thực hiện' },
+                { key: '4', label: 'Hoàn thành' },
+                { key: '1', label: 'Bản nháp' },
+                { key: '5', label: 'Đã đóng' },
+                { key: '6', label: 'Đã hủy' },
               ].map((tab) => (
                 <button
                   key={tab.key}
@@ -231,8 +233,8 @@ export default function AdminProjectsPage() {
                   </tr>
                 ) : (
                   paged.map((proj) => {
-                    const meta = STATUS_META[proj.status] || STATUS_META[0];
-                    const canClose = proj.status === 0 || proj.status === 1;
+                    const meta = STATUS_META[proj.status] || STATUS_META[1];
+                    const canClose = proj.status === 1 || proj.status === 2;
                     return (
                       <tr key={proj.id} className="hover:bg-surface-subtle/50">
                         <td className="py-3 px-3">

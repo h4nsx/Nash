@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   User,
@@ -55,8 +56,8 @@ export default function SettingsPage() {
   const [bio, setBio] = useState<string>('');
 
   // Banking / Payout Preferences
-  const [bankBin, setBankBin] = useState<string>('970422');
-  const [bankName, setBankName] = useState<string>('MB Bank (Quân Đội)');
+  const [bankBin, setBankBin] = useState<string>('');
+  const [bankName, setBankName] = useState<string>('');
   const [bankAccountNumber, setBankAccountNumber] = useState<string>('');
   const [bankAccountName, setBankAccountName] = useState<string>('');
 
@@ -133,15 +134,16 @@ export default function SettingsPage() {
       setError(null);
       setSuccess(null);
 
+      const hasBankInput = Boolean(bankAccountNumber.trim());
       const payload = {
         hourlyRate: hourlyRate ? parseFloat(hourlyRate) : null,
         yearsOfExperience: yearsOfExperience ? parseInt(yearsOfExperience) : null,
         isAvailable,
         bio,
-        bankBin,
-        bankName,
-        bankAccountNumber,
-        bankAccountName,
+        bankBin: hasBankInput ? (bankBin || '970422') : '',
+        bankName: hasBankInput ? (bankName || 'MB Bank (Quân Đội)') : '',
+        bankAccountNumber: bankAccountNumber.trim(),
+        bankAccountName: bankAccountName.trim(),
       };
 
       const res = await apiClient('/users/me/profile', {
@@ -348,18 +350,14 @@ export default function SettingsPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Mức thù lao mong muốn (VND / giờ)
-                </label>
-                <input
-                  type="number"
-                  value={hourlyRate}
-                  onChange={(e) => setHourlyRate(e.target.value)}
-                  placeholder="500000"
-                  className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground font-mono focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
+              <CurrencyInput
+                label="Mức thù lao mong muốn (VND / giờ)"
+                value={hourlyRate}
+                onChange={setHourlyRate}
+                placeholder="VD: 500.000"
+                suffix="₫/giờ"
+                wordUnit="đồng/giờ"
+              />
 
               <div>
                 <label className="block text-xs font-semibold text-foreground mb-1">
@@ -367,6 +365,8 @@ export default function SettingsPage() {
                 </label>
                 <input
                   type="number"
+                  min="0"
+                  max="50"
                   value={yearsOfExperience}
                   onChange={(e) => setYearsOfExperience(e.target.value)}
                   placeholder="4"

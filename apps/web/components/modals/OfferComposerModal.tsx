@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { sanitizeHtml, escapeHtml } from '@/lib/sanitize';
 import { X, Send, FileText } from 'lucide-react';
@@ -9,8 +10,11 @@ export interface OfferProjectSummary {
   id: string;
   title: string;
   status?: number;
+  pricingType?: number;
+  scope?: number;
   budgetMin?: number;
   budgetMax?: number;
+  hourlyRateMin?: number;
   hourlyRateMax?: number;
   startDate?: string;
   endDate?: string;
@@ -76,10 +80,14 @@ export function OfferComposerModal({
   }, [fixedProject, projects, selectedProjectId]);
 
   const applyProjectDefaults = (proj: OfferProjectSummary | null) => {
+    const scopeHours = proj?.scope === 0 ? 40 : proj?.scope === 2 ? 320 : 160;
+    const hourlyRate = proj?.hourlyRateMax || proj?.hourlyRateMin || 0;
     const defaultBudget =
-      proj?.budgetMax ||
-      proj?.budgetMin ||
-      (proj?.hourlyRateMax ? proj.hourlyRateMax * 40 : 10000000);
+      proj?.pricingType === 1
+        ? hourlyRate > 0
+          ? hourlyRate * scopeHours
+          : 10000000
+        : proj?.budgetMax || proj?.budgetMin || (hourlyRate > 0 ? hourlyRate * scopeHours : 10000000);
     const defaultStart = proj?.startDate
       ? proj.startDate.substring(0, 10)
       : new Date().toISOString().substring(0, 10);
@@ -122,7 +130,7 @@ export function OfferComposerModal({
       setLoadingProjects(true);
       apiClient<OfferProjectSummary[]>('/projects/my-projects')
         .then((res) => {
-          const published = (res.data || []).filter((p) => p.status === 1);
+          const published = (res.data || []).filter((p) => p.status === 2);
           setProjects(published);
           if (published.length > 0) {
             setSelectedProjectId(published[0].id);
@@ -183,8 +191,8 @@ export function OfferComposerModal({
       return;
     }
 
-    if (new Date(offerEndDate) <= new Date(offerStartDate)) {
-      setError('Ngày hoàn thành phải sau ngày bắt đầu.');
+    if (new Date(offerEndDate) < new Date(offerStartDate)) {
+      setError('Ngày hoàn thành phải sau hoặc bằng ngày bắt đầu.');
       return;
     }
 
@@ -322,17 +330,21 @@ export function OfferComposerModal({
             </select>
           </div>
 
-          <div>
-            <label className="block font-semibold text-foreground mb-1">
-              Ngân sách đề xuất (VND) <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="number"
+          <div className="space-y-1">
+            <CurrencyInput
+              label="Ngân sách hợp đồng đề xuất (VND)"
               required
               value={offerBudget}
-              onChange={(e) => setOfferBudget(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs font-mono text-foreground focus:border-primary focus:outline-none"
+              onChange={setOfferBudget}
+              placeholder="VD: 30.000.000"
+              suffix="₫"
+              wordUnit="đồng"
             />
+            {activeProject?.pricingType === 1 && (
+              <p className="text-3xs text-text-muted">
+                Dự án đăng theo giờ (ước tính ~{activeProject.scope === 0 ? 40 : activeProject.scope === 2 ? 320 : 160} giờ) • Hợp đồng chính thức được quản lý &amp; nghiệm thu theo cột mốc VND trọn gói.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -355,6 +367,7 @@ export function OfferComposerModal({
               <input
                 type="date"
                 required
+                min={offerStartDate || undefined}
                 value={offerEndDate}
                 onChange={(e) => setOfferEndDate(e.target.value)}
                 className="w-full rounded-lg border border-border bg-surface p-2 text-xs text-foreground focus:border-primary focus:outline-none"

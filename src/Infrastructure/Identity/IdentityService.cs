@@ -76,7 +76,13 @@ public class IdentityService : IIdentityService
                 Email = email,
                 FirstName = firstName,
                 LastName = lastName,
-                Role = role
+                Role = role,
+                FreelancerProfile = role == Role.Freelancer
+                    ? new FreelancerProfile { IsAvailable = true }
+                    : null,
+                ClientProfile = role == Role.Client
+                    ? new ClientProfile()
+                    : null
             };
 
             _context.DomainUsers.Add(domainUser);

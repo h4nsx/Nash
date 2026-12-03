@@ -58,7 +58,26 @@ public class PaymentService : IPaymentService
             string.IsNullOrWhiteSpace(profile.BankBin) ||
             string.IsNullOrWhiteSpace(profile.BankAccountNumber))
         {
-            return (false, null, new[] { "Chuyên gia (Freelancer) chưa cấu hình tài khoản ngân hàng nhận thanh toán." });
+            var cutoff = DateTime.UtcNow.AddHours(-12);
+            var alreadyReminded = await _context.Notifications.AnyAsync(n =>
+                n.UserId == milestone.Contract.FreelancerId &&
+                n.CreatedAt >= cutoff &&
+                n.Title.Contains("ngân hàng"));
+
+            if (!alreadyReminded)
+            {
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = milestone.Contract.FreelancerId,
+                    Title = "Cần cập nhật tài khoản ngân hàng nhận tiền",
+                    Message = $"Khách hàng đang chuẩn bị thanh toán cột mốc '{milestone.Title}' nhưng bạn chưa cấu hình tài khoản ngân hàng VietQR tại mục Cài đặt.",
+                    Type = NotificationType.MilestoneUpdate,
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            return (false, null, new[] { "Chuyên gia (Freelancer) chưa cấu hình tài khoản ngân hàng nhận thanh toán. Hệ thống đã gửi thông báo nhắc chuyên gia cập nhật." });
         }
 
         var bankBin = profile.BankBin.Trim();
@@ -305,9 +324,9 @@ public class PaymentService : IPaymentService
                 return (false, new[] { "Chỉ chuyên gia nhận tiền hoặc Quản trị viên mới có quyền xác nhận." });
             }
 
-            if (!isAdmin && tx.Status != "PendingVerification")
+            if (tx.Status != "PendingVerification")
             {
-                return (false, new[] { "Khách hàng chưa báo đã chuyển khoản cho cột mốc này." });
+                return (false, new[] { "Khách hàng chưa báo đã chuyển khoản cho cột mốc này (trạng thái chưa sang chờ đối soát)." });
             }
 
             var acceptResult = await _workService.AcceptMilestoneAsync(tx.MilestoneId, tx.PayerId.ToString());

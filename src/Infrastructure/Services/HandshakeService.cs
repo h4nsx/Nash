@@ -167,6 +167,7 @@ public class HandshakeService : IHandshakeService
 
         var newDraft = new ContractDraft
         {
+            InvitationId = invitation.Id,
             VersionNumber = latestDraft.VersionNumber + 1,
             ProposedBudget = request.ProposedBudget,
             ProposedStartDate = startUtc,
@@ -178,8 +179,9 @@ public class HandshakeService : IHandshakeService
             CreatedAt = utcNow
         };
 
-        invitation.ContractDrafts.Add(newDraft);
+        _context.ContractDrafts.Add(newDraft);
         invitation.Status = InvitationStatus.Countered;
+        invitation.ExpiresAt = utcNow.AddDays(7);
         invitation.UpdatedAt = utcNow;
 
         var notifyTarget = userGuid == invitation.FreelancerId ? invitation.SenderId : invitation.FreelancerId;
@@ -309,6 +311,25 @@ public class HandshakeService : IHandshakeService
                 {
                     oi.Status = InvitationStatus.Expired;
                     oi.UpdatedAt = utcNow;
+                    _context.Notifications.Add(new Notification
+                    {
+                        UserId = oi.FreelancerId,
+                        Title = "Dự án đã chốt ứng viên khác",
+                        Message = $"Dự án '{invitation.Project.Title}' đã ký hợp đồng với ứng viên khác nên lời mời đã đóng.",
+                        Type = NotificationType.ContractUpdate,
+                        CreatedAt = utcNow
+                    });
+                }
+
+                var remainingMatches = await _context.Matches
+                    .Where(m => m.ProjectId == invitation.ProjectId &&
+                                (m.Status == MatchStatus.Generated ||
+                                 m.Status == MatchStatus.Recommended ||
+                                 m.Status == MatchStatus.Viewed))
+                    .ToListAsync();
+                foreach (var rm in remainingMatches)
+                {
+                    rm.Status = MatchStatus.Expired;
                 }
 
                 var notifyOther = userGuid == invitation.FreelancerId ? invitation.SenderId : invitation.FreelancerId;
@@ -412,6 +433,25 @@ public class HandshakeService : IHandshakeService
             .OrderByDescending(i => i.CreatedAt)
             .ToListAsync();
 
+        var utcNow = DateTime.UtcNow;
+        var hasExpiredChanges = false;
+        foreach (var inv in invitations)
+        {
+            if ((inv.Status == InvitationStatus.Draft ||
+                 inv.Status == InvitationStatus.Sent ||
+                 inv.Status == InvitationStatus.Viewed ||
+                 inv.Status == InvitationStatus.Countered) && inv.IsExpired(utcNow))
+            {
+                inv.Status = InvitationStatus.Expired;
+                inv.UpdatedAt = utcNow;
+                hasExpiredChanges = true;
+            }
+        }
+        if (hasExpiredChanges)
+        {
+            await _context.SaveChangesAsync();
+        }
+
         return invitations.Select(MapToDto).ToList();
     }
 
@@ -445,9 +485,9 @@ public class HandshakeService : IHandshakeService
     private static InvitationDto MapToDto(Invitation invitation)
     {
         var clientName = invitation.Project?.Client != null
-            ? $"{invitation.Project.Client.FirstName} {invitation.Project.Client.LastName}".Trim()
+            ? $"{invitation.Project.Client.LastName} {invitation.Project.Client.FirstName}".Trim()
             : (invitation.Project?.ClientId == invitation.SenderId
-                ? $"{invitation.Sender.FirstName} {invitation.Sender.LastName}".Trim()
+                ? $"{invitation.Sender.LastName} {invitation.Sender.FirstName}".Trim()
                 : "Client");
 
         return new InvitationDto
@@ -459,7 +499,7 @@ public class HandshakeService : IHandshakeService
             ClientId = invitation.Project.ClientId,
             ClientName = clientName,
             FreelancerId = invitation.FreelancerId,
-            FreelancerName = $"{invitation.Freelancer.FirstName} {invitation.Freelancer.LastName}",
+            FreelancerName = $"{invitation.Freelancer.LastName} {invitation.Freelancer.FirstName}".Trim(),
             SenderId = invitation.SenderId,
             Status = invitation.Status,
             ExpiresAt = invitation.ExpiresAt,
@@ -474,7 +514,7 @@ public class HandshakeService : IHandshakeService
                 ProposedEndDate = d.ProposedEndDate,
                 ContractContentHtml = d.ContractContentHtml,
                 CreatedById = d.CreatedById,
-                CreatedByName = $"{d.CreatedBy.FirstName} {d.CreatedBy.LastName}",
+                CreatedByName = $"{d.CreatedBy.LastName} {d.CreatedBy.FirstName}".Trim(),
                 Status = d.Status,
                 CreatedAt = d.CreatedAt
             }).OrderByDescending(d => d.VersionNumber).ToList()

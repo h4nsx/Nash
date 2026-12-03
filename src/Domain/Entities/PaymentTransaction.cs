@@ -13,7 +13,7 @@ public class PaymentTransaction
     public string Currency { get; set; } = "VND";
     
     public string PaymentMethod { get; set; } = "VietQR"; // "VietQR", "Card"
-    public string Status { get; set; } = "Pending"; // "Pending", "Completed", "Failed"
+    public string Status { get; set; } = "Pending"; // "Pending", "PendingVerification", "Completed", "Failed"
     
     public string TransactionCode { get; set; } = string.Empty;
     public string QrUrl { get; set; } = string.Empty;

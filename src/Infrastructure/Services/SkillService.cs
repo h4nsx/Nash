@@ -166,17 +166,6 @@ public class SkillService : ISkillService
         var utcNow = DateTime.UtcNow;
         var userGuid = Guid.Parse(userId);
 
-        // 0. Check if user already holds a valid non-expired VerifiedSkill for this skill
-        var alreadyVerified = await _context.VerifiedSkills
-            .AnyAsync(vs => vs.UserId == userGuid &&
-                            vs.SkillId == skillId &&
-                            vs.Status == VerifiedSkillStatus.Verified &&
-                            (vs.ExpiredAt == null || vs.ExpiredAt > utcNow));
-        if (alreadyVerified)
-        {
-            return (false, null, new[] { "Bạn đã đạt huy hiệu xác thực còn hiệu lực cho kỹ năng này." });
-        }
-
         // 1. Get the latest active test for the skill
         var skillTest = await _context.SkillTests
             .Where(st => st.SkillId == skillId && st.Status == TestStatus.Active)
@@ -388,13 +377,16 @@ public class SkillService : ISkillService
         var utcNow = DateTime.UtcNow;
         return await _context.VerifiedSkills
             .Include(vs => vs.Skill)
+            .Include(vs => vs.Attempt)
             .Where(vs => vs.UserId == Guid.Parse(userId) &&
                          vs.Status == VerifiedSkillStatus.Verified &&
                          (vs.ExpiredAt == null || vs.ExpiredAt > utcNow))
             .Select(vs => new VerifiedSkillDto
             {
                 Id = vs.Id,
+                SkillId = vs.SkillId,
                 SkillName = vs.Skill.Name,
+                Score = vs.Attempt != null ? (int?)vs.Attempt.Score : null,
                 VerifiedAt = vs.VerifiedAt,
                 ExpiredAt = vs.ExpiredAt
             })

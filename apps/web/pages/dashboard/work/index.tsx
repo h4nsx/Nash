@@ -1,9 +1,10 @@
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
-import { apiClient, ApiException } from '@/lib/api/client';
+import { apiClient, apiUploadFile, ApiException } from '@/lib/api/client';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   Briefcase,
@@ -12,13 +13,17 @@ import {
   AlertCircle,
   Search,
   RefreshCw,
-  ChevronDown,
-  ChevronUp,
+  ChevronRight,
+  Calendar,
+  User,
+  Wallet,
   X,
   FileText,
   Star,
   Pencil,
-  Trash2
+  Trash2,
+  Plus,
+  Paperclip
 } from 'lucide-react';
 
 export interface Milestone {
@@ -31,6 +36,8 @@ export interface Milestone {
   status: number; // 0: Pending, 1: InProgress, 2: Submitted, 3: ChangesRequested, 4: Accepted
   submissionNotes: string;
   feedbackNotes: string;
+  latestPaymentStatus?: string | null;
+  latestPaymentTransactionCode?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -53,6 +60,7 @@ export interface Contract {
   clientName: string;
   freelancerId: string;
   freelancerName: string;
+  freelancerHasBankAccount?: boolean;
   agreedBudget: number;
   startDate: string;
   endDate: string;
@@ -71,15 +79,18 @@ export default function WorkContractsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed' | 'action_needed'>('all');
-  const [expandedContractIds, setExpandedContractIds] = useState<Record<string, boolean>>({});
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed' | 'cancelled' | 'action_needed'>('all');
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
 
-  // Freelancer Submission Modal state
+  // Freelancer Submission Modal & Receipt Confirmation state
   const [selectedMilestone, setSelectedMilestone] = useState<Milestone | null>(null);
   const [submissionNotes, setSubmissionNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingDeliverable, setUploadingDeliverable] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmingReceiptId, setConfirmingReceiptId] = useState<string | null>(null);
 
   // Client Milestone Review modal state
   const [reviewMilestone, setReviewMilestone] = useState<Milestone | null>(null);
@@ -154,15 +165,14 @@ export default function WorkContractsPage() {
       const res = await apiClient<Contract[]>('/work/contracts');
       if (res.success && res.data) {
         setContracts(res.data);
-        const initialExpanded: Record<string, boolean> = {};
-        res.data.forEach((c) => {
-          if (c.status === 1) {
-            initialExpanded[c.id] = true;
-          }
+        setSelectedContractId((prev) => {
+          if (prev && res.data!.some((c) => c.id === prev)) return prev;
+          const firstActive = res.data!.find((c) => c.status === 1);
+          return firstActive?.id || res.data![0]?.id || null;
         });
-        setExpandedContractIds(initialExpanded);
       } else {
         setContracts([]);
+        setSelectedContractId(null);
       }
     } catch (err: unknown) {
       if (err instanceof ApiException) {
@@ -179,11 +189,13 @@ export default function WorkContractsPage() {
     fetchContracts();
   }, []);
 
-  const toggleContract = (contractId: string) => {
-    setExpandedContractIds((prev) => ({
-      ...prev,
-      [contractId]: !prev[contractId],
-    }));
+  const handleSelectContract = (contractId: string) => {
+    setSelectedContractId(contractId);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   };
 
   const handleOpenSubmitModal = (milestone: Milestone) => {
@@ -570,14 +582,106 @@ export default function WorkContractsPage() {
 
     if (statusFilter === 'active') return c.status === 1;
     if (statusFilter === 'completed') return c.status === 2;
+    if (statusFilter === 'cancelled') return c.status === 3;
     if (statusFilter === 'action_needed') {
+      if (c.status !== 1) return false;
       if (isClient) {
-        return c.milestones?.some((m) => m.status === 2);
+        return c.milestones?.some((m) => m.status === 2 && m.latestPaymentStatus !== 'PendingVerification');
       }
-      return c.milestones?.some((m) => m.status === 0 || m.status === 1 || m.status === 3);
+      return c.milestones?.some(
+        (m) =>
+          m.status === 0 ||
+          m.status === 1 ||
+          m.status === 3 ||
+          (m.status === 2 && m.latestPaymentStatus === 'PendingVerification')
+      );
     }
     return true;
   });
+
+  const paginatedContracts = paginateItems(filteredContracts, contractsPage, CONTRACTS_PAGE_SIZE);
+  const selectedContract =
+    filteredContracts.find((c) => c.id === selectedContractId) ||
+    paginatedContracts[0] ||
+    filteredContracts[0] ||
+    null;
+
+  const activeCount = contracts.filter((c) => c.status === 1).length;
+  const completedCount = contracts.filter((c) => c.status === 2).length;
+  const cancelledCount = contracts.filter((c) => c.status === 3).length;
+  const actionNeededCount = contracts.filter(
+    (c) =>
+      c.status === 1 &&
+      (isClient
+        ? c.milestones?.some((m) => m.status === 2 && m.latestPaymentStatus !== 'PendingVerification')
+        : c.milestones?.some(
+            (m) =>
+              m.status === 0 ||
+              m.status === 1 ||
+              m.status === 3 ||
+              (m.status === 2 && m.latestPaymentStatus === 'PendingVerification')
+          ))
+  ).length;
+  const totalBudgetValue = contracts
+    .filter((c) => c.status === 1 || c.status === 2)
+    .reduce((sum, c) => sum + (c.agreedBudget || 0), 0);
+
+  const hasActionNeeded = (c: Contract) =>
+    c.status === 1 &&
+    Boolean(
+      isClient
+        ? c.milestones?.some((m) => m.status === 2 && m.latestPaymentStatus !== 'PendingVerification')
+        : c.milestones?.some(
+            (m) =>
+              m.status === 0 ||
+              m.status === 1 ||
+              m.status === 3 ||
+              (m.status === 2 && m.latestPaymentStatus === 'PendingVerification')
+          )
+    );
+
+  const handleFreelancerConfirmReceipt = async (milestoneId: string) => {
+    try {
+      setConfirmingReceiptId(milestoneId);
+      setError(null);
+      await apiClient(`/payments/milestones/${milestoneId}/confirm-receipt`, { method: 'POST' });
+      await fetchContracts();
+    } catch (err: unknown) {
+      setError(err instanceof ApiException ? err.error.message : 'Xác nhận nhận tiền thất bại.');
+    } finally {
+      setConfirmingReceiptId(null);
+    }
+  };
+
+  const handleDeliverableFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingDeliverable(true);
+      setSubmitError(null);
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await apiUploadFile<{ url: string }>('/media/upload', formData);
+      if (res.success && res.data?.url) {
+        setSubmissionNotes((prev) =>
+          prev.trim()
+            ? `${prev.trim()}\n• Tệp bàn giao (${file.name}): ${res.data!.url}`
+            : `• Tệp bàn giao (${file.name}): ${res.data!.url}`
+        );
+      }
+    } catch (err: unknown) {
+      setSubmitError(err instanceof ApiException ? err.error.message : 'Tải tệp đính kèm thất bại.');
+    } finally {
+      setUploadingDeliverable(false);
+      e.target.value = '';
+    }
+  };
+
+  const getContractStatusDot = (status: number) => {
+    if (status === 1) return 'bg-emerald-500';
+    if (status === 2) return 'bg-blue-500';
+    return 'bg-rose-500';
+  };
 
   return (
     <DashboardLayout>
@@ -585,8 +689,8 @@ export default function WorkContractsPage() {
         <title>{isClient ? 'Hợp đồng & Nghiệm thu | NASH' : 'Công việc & Mốc nghiệm thu | NASH'}</title>
       </Head>
 
-      <div className="mx-auto max-w-6xl space-y-6 pb-12">
-        
+      <div className="mx-auto max-w-7xl space-y-5 pb-12">
+
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
           <div>
@@ -595,8 +699,8 @@ export default function WorkContractsPage() {
             </h1>
             <p className="mt-0.5 text-xs sm:text-sm text-text-secondary">
               {isClient
-                ? 'Theo dõi tiến độ bàn giao của người làm, kiểm tra kết quả và giải ngân nghiệm thu rõ ràng theo thỏa thuận.'
-                : 'Theo dõi việc cần làm, nộp kết quả theo từng mốc và nhận thanh toán rõ ràng khi hoàn thành.'}
+                ? 'Chọn một hợp đồng ở danh sách bên trái để theo dõi bàn giao, duyệt kết quả và giải ngân từng mốc.'
+                : 'Chọn một công việc ở danh sách bên trái để xem chi tiết từng mốc, nộp bàn giao và theo dõi thanh toán.'}
             </p>
           </div>
 
@@ -610,63 +714,91 @@ export default function WorkContractsPage() {
           </button>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                statusFilter === 'all'
-                  ? 'bg-primary text-white shadow-2xs'
-                  : 'text-text-secondary hover:text-foreground hover:bg-surface-subtle'
-              }`}
-            >
-              Tất cả ({contracts.length})
-            </button>
-            <button
-              onClick={() => setStatusFilter('active')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                statusFilter === 'active'
-                  ? 'bg-primary text-white shadow-2xs'
-                  : 'text-text-secondary hover:text-foreground hover:bg-surface-subtle'
-              }`}
-            >
-              Đang làm ({contracts.filter((c) => c.status === 1).length})
-            </button>
-            <button
-              onClick={() => setStatusFilter('action_needed')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                statusFilter === 'action_needed'
-                  ? 'bg-primary text-white shadow-2xs'
-                  : 'text-text-secondary hover:text-foreground hover:bg-surface-subtle'
-              }`}
-            >
-              {isClient ? 'Cần duyệt' : 'Cần xử lý'}
-            </button>
-            <button
-              onClick={() => setStatusFilter('completed')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                statusFilter === 'completed'
-                  ? 'bg-primary text-white shadow-2xs'
-                  : 'text-text-secondary hover:text-foreground hover:bg-surface-subtle'
-              }`}
-            >
-              Đã xong ({contracts.filter((c) => c.status === 2).length})
-            </button>
-          </div>
+        {/* Compact KPI Overview Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('active');
+              setContractsPage(1);
+            }}
+            className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+              statusFilter === 'active'
+                ? 'border-primary bg-primary-soft/20 ring-1 ring-primary/20'
+                : 'border-border bg-surface hover:border-brand-200'
+            }`}
+          >
+            <div className="flex items-center justify-between text-2xs font-semibold text-text-muted">
+              <span>Đang thực hiện</span>
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            </div>
+            <div className="mt-1.5 text-xl font-bold text-foreground">{activeCount}</div>
+            <div className="text-2xs text-text-secondary">Hợp đồng đang chạy</div>
+          </button>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
-            <input
-              id={searchInputId}
-              type="text"
-              placeholder="Tìm theo tên dự án, đối tác..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface py-1.5 pl-9 pr-3 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('action_needed');
+              setContractsPage(1);
+            }}
+            className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+              statusFilter === 'action_needed'
+                ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-300/60'
+                : 'border-border bg-surface hover:border-amber-200'
+            }`}
+          >
+            <div className="flex items-center justify-between text-2xs font-semibold text-text-muted">
+              <span>{isClient ? 'Cần nghiệm thu' : 'Cần xử lý'}</span>
+              <Clock className="h-3.5 w-3.5 text-amber-500" />
+            </div>
+            <div className="mt-1.5 text-xl font-bold text-amber-700">{actionNeededCount}</div>
+            <div className="text-2xs text-text-secondary">
+              {isClient ? 'Có mốc chờ bạn duyệt' : 'Có mốc cần nộp bàn giao'}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('completed');
+              setContractsPage(1);
+            }}
+            className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+              statusFilter === 'completed'
+                ? 'border-primary bg-primary-soft/20 ring-1 ring-primary/20'
+                : 'border-border bg-surface hover:border-brand-200'
+            }`}
+          >
+            <div className="flex items-center justify-between text-2xs font-semibold text-text-muted">
+              <span>Đã hoàn thành</span>
+              <CheckCircle2 className="h-3.5 w-3.5 text-blue-500" />
+            </div>
+            <div className="mt-1.5 text-xl font-bold text-foreground">{completedCount}</div>
+            <div className="text-2xs text-text-secondary">Hợp đồng đã quyết toán</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('all');
+              setContractsPage(1);
+            }}
+            className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+              statusFilter === 'all'
+                ? 'border-primary bg-primary-soft/20 ring-1 ring-primary/20'
+                : 'border-border bg-surface hover:border-brand-200'
+            }`}
+          >
+            <div className="flex items-center justify-between text-2xs font-semibold text-text-muted">
+              <span>Tổng giá trị</span>
+              <Wallet className="h-3.5 w-3.5 text-primary" />
+            </div>
+            <div className="mt-1.5 text-lg sm:text-xl font-bold font-mono text-foreground truncate">
+              {formatCurrency(totalBudgetValue)}
+            </div>
+            <div className="text-2xs text-text-secondary">{contracts.length} hợp đồng tất cả</div>
+          </button>
         </div>
 
         {/* Error message */}
@@ -699,12 +831,12 @@ export default function WorkContractsPage() {
           </div>
         )}
 
-        {/* Contracts Content */}
+        {/* Master-Detail Split Workspace */}
         {loading ? (
           <div className="rounded-xl border border-border bg-surface p-12 text-center text-xs text-text-muted">
             Đang tải dữ liệu hợp đồng...
           </div>
-        ) : filteredContracts.length === 0 ? (
+        ) : contracts.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-surface p-12 text-center space-y-3">
             <Briefcase className="h-9 w-9 text-text-muted opacity-40 mx-auto" />
             <h3 className="text-sm font-bold text-foreground">
@@ -734,131 +866,327 @@ export default function WorkContractsPage() {
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            {paginateItems(filteredContracts, contractsPage, CONTRACTS_PAGE_SIZE).map((contract) => {
-              const isExpanded = !!expandedContractIds[contract.id];
-              const totalMilestones = contract.milestones?.length || 0;
-              const acceptedMilestones = contract.milestones?.filter((m) => m.status === 4).length || 0;
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT COLUMN: Scannable Contract List */}
+            <div className="lg:col-span-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-2xs font-bold uppercase tracking-wider text-text-muted">
+                  Danh sách hợp đồng ({filteredContracts.length}/{contracts.length})
+                </span>
+              </div>
 
-              return (
-                <div
-                  key={contract.id}
-                  className="rounded-xl border border-border bg-surface shadow-2xs overflow-hidden transition-all"
-                >
-                  {/* Contract Header Card */}
-                  <div
-                    onClick={() => toggleContract(contract.id)}
-                    className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:bg-surface-subtle/50 transition-colors select-none"
+              {/* Search */}
+              <div className="relative">
+                <Search className="absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                <input
+                  id={searchInputId}
+                  type="text"
+                  placeholder="Tìm theo tên dự án, đối tác..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setContractsPage(1);
+                  }}
+                  className="w-full rounded-xl border border-border bg-surface py-2 pl-9 pr-3 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
+                />
+              </div>
+
+              {/* Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  { key: 'all', label: `Tất cả (${contracts.length})` },
+                  { key: 'active', label: `Đang làm (${activeCount})` },
+                  { key: 'action_needed', label: isClient ? `Cần duyệt (${actionNeededCount})` : `Cần xử lý (${actionNeededCount})` },
+                  { key: 'completed', label: `Đã xong (${completedCount})` },
+                  ...(cancelledCount > 0 ? [{ key: 'cancelled' as const, label: `Đã hủy (${cancelledCount})` }] : []),
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(tab.key);
+                      setContractsPage(1);
+                    }}
+                    className={`rounded-full px-3 py-1 text-2xs font-semibold transition-colors cursor-pointer ${
+                      statusFilter === tab.key
+                        ? 'bg-primary text-white shadow-2xs'
+                        : 'border border-border bg-surface text-text-secondary hover:bg-surface-subtle hover:text-foreground'
+                    }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-bold text-foreground hover:text-primary transition-colors">
-                          {contract.projectTitle}
-                        </h2>
-                        {getContractStatusBadge(contract.status)}
-                      </div>
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
-                        <div>
-                          {isClient ? 'Người thực hiện: ' : 'Khách hàng: '}
-                          <strong className="text-foreground">
-                            {isClient ? (contract.freelancerName || 'Freelancer') : contract.clientName}
-                          </strong>
-                        </div>
-                        <div>•</div>
-                        <div>
-                          Ngân sách:{' '}
-                          <strong className="text-foreground font-mono">
-                            {formatCurrency(contract.agreedBudget)}
-                          </strong>
-                        </div>
-                        <div>•</div>
-                        <div>
-                          Thời hạn: {formatDate(contract.startDate)} - {formatDate(contract.endDate)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
-                      <Link
-                        href={`/dashboard/work/${contract.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-2xs font-semibold text-foreground hover:bg-surface-subtle transition-colors"
-                      >
-                        <FileText className="h-3.5 w-3.5 text-primary" />
-                        Xem hợp đồng & In
-                      </Link>
-
-                      {contract.status === 2 && (
-                        <Link
-                          href={`/dashboard/work/${contract.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-2xs font-semibold text-white hover:bg-emerald-700 transition-colors"
-                        >
-                          <Star className="h-3.5 w-3.5" />
-                          Đánh giá đối tác
-                        </Link>
-                      )}
-
-                      <div className="text-left sm:text-right">
-                        <span className="text-xs font-bold text-foreground">
-                          {acceptedMilestones}/{totalMilestones} mốc
-                        </span>
-                        <div className="text-2xs text-text-muted">Đã nghiệm thu</div>
-                      </div>
-
-                      <div className="text-text-muted">
-                        {isExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Milestones List */}
-                  {isExpanded && (() => {
-                    const allocatedBudget = contract.milestones?.reduce((sum, m) => sum + (m.amount || 0), 0) || 0;
-                    const remainingBudget = Math.max(0, (contract.agreedBudget || 0) - allocatedBudget);
-                    const allocationPct = contract.agreedBudget > 0
-                      ? Math.min(100, Math.round((allocatedBudget / contract.agreedBudget) * 100))
-                      : 0;
+              {/* Contract Cards List */}
+              {filteredContracts.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-surface p-8 text-center space-y-2">
+                  <p className="text-xs font-semibold text-foreground">Không tìm thấy hợp đồng phù hợp</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('all');
+                      setSearchQuery('');
+                      setContractsPage(1);
+                    }}
+                    className="text-2xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Xóa bộ lọc
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {paginatedContracts.map((contract) => {
+                    const isSelected = selectedContract?.id === contract.id;
+                    const totalMilestones = contract.milestones?.length || 0;
+                    const acceptedMilestones = contract.milestones?.filter((m) => m.status === 4).length || 0;
+                    const progressPct = totalMilestones > 0 ? Math.round((acceptedMilestones / totalMilestones) * 100) : 0;
+                    const needsAction = hasActionNeeded(contract);
 
                     return (
-                    <div className="border-t border-border bg-surface-subtle/30 p-5 space-y-3">
-                      {/* Milestone Budget Allocation Bar */}
-                      <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">
-                            Phân bổ ngân sách cột mốc ({allocationPct}%)
+                      <button
+                        key={contract.id}
+                        type="button"
+                        onClick={() => handleSelectContract(contract.id)}
+                        className={`w-full text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-primary bg-primary-soft/20 ring-1 ring-primary/20 shadow-xs'
+                            : 'border-border bg-surface hover:border-brand-200 hover:bg-surface-subtle/40'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <span
+                              className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${getContractStatusDot(contract.status)}`}
+                            />
+                            <h3
+                              className={`text-xs font-bold leading-snug line-clamp-2 ${
+                                isSelected ? 'text-primary' : 'text-foreground'
+                              }`}
+                            >
+                              {contract.projectTitle}
+                            </h3>
+                          </div>
+                          <ChevronRight
+                            className={`h-4 w-4 shrink-0 mt-0.5 transition-transform ${
+                              isSelected ? 'text-primary translate-x-0.5' : 'text-text-muted'
+                            }`}
+                          />
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-2 text-2xs text-text-secondary">
+                          <span className="truncate">
+                            {isClient ? (contract.freelancerName || 'Freelancer') : contract.clientName}
                           </span>
-                          <div className="font-mono text-2xs text-text-secondary">
-                            Đã phân bổ: <strong className="text-foreground">{formatCurrency(allocatedBudget)}</strong> / {formatCurrency(contract.agreedBudget)}
-                            {remainingBudget > 0 && (
-                              <span className="ml-2 text-emerald-700 font-semibold">
-                                • Còn lại: {formatCurrency(remainingBudget)}
+                          <span className="font-mono font-bold text-foreground shrink-0">
+                            {formatCurrency(contract.agreedBudget)}
+                          </span>
+                        </div>
+
+                        {/* Mini Progress Bar */}
+                        <div className="mt-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-2xs">
+                            <span className="text-text-muted">
+                              Tiến độ: <strong className="text-foreground">{acceptedMilestones}/{totalMilestones} mốc</strong>
+                            </span>
+                            {needsAction ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                {isClient ? 'Cần duyệt' : 'Cần nộp'}
                               </span>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-text-muted">{progressPct}%</span>
                             )}
                           </div>
+                          <div className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                contract.status === 2 ? 'bg-blue-500' : 'bg-emerald-500'
+                              }`}
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="h-2 w-full rounded-full bg-surface-subtle overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-primary transition-all"
-                            style={{ width: `${allocationPct}%` }}
-                          />
+                      </button>
+                    );
+                  })}
+
+                  <Pagination
+                    page={contractsPage}
+                    total={filteredContracts.length}
+                    pageSize={CONTRACTS_PAGE_SIZE}
+                    onPageChange={setContractsPage}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT COLUMN: Focused Contract Workspace */}
+            <div ref={detailRef} className="lg:col-span-8 lg:sticky lg:top-6">
+              {selectedContract ? (() => {
+                const contract = selectedContract;
+                const totalMilestones = contract.milestones?.length || 0;
+                const acceptedMilestones = contract.milestones?.filter((m) => m.status === 4).length || 0;
+                const progressPct = totalMilestones > 0 ? Math.round((acceptedMilestones / totalMilestones) * 100) : 0;
+                const allocatedBudget = contract.milestones?.reduce((sum, m) => sum + (m.amount || 0), 0) || 0;
+                const remainingBudget = Math.max(0, (contract.agreedBudget || 0) - allocatedBudget);
+                const allocationPct = contract.agreedBudget > 0
+                  ? Math.min(100, Math.round((allocatedBudget / contract.agreedBudget) * 100))
+                  : 0;
+
+                return (
+                  <div className="rounded-2xl border border-border bg-surface shadow-xs overflow-hidden">
+                    {/* Workspace Header */}
+                    <div className="p-5 sm:p-6 border-b border-border bg-surface space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-primary-soft/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                              Hợp đồng đang chọn
+                            </span>
+                            {getContractStatusBadge(contract.status)}
+                          </div>
+                          <h2 className="text-lg sm:text-xl font-bold text-foreground leading-snug">
+                            {contract.projectTitle}
+                          </h2>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Link
+                            href={`/dashboard/work/${contract.id}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-subtle transition-colors"
+                          >
+                            <FileText className="h-3.5 w-3.5 text-primary" />
+                            Xem hợp đồng & In
+                          </Link>
+
+                          {contract.status === 2 && (
+                            contract.reviews?.some((r) => r.reviewerId === user?.userId) ? (
+                              <Link
+                                href={`/dashboard/work/${contract.id}`}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                Đã đánh giá đối tác
+                              </Link>
+                            ) : (
+                              <Link
+                                href={`/dashboard/work/${contract.id}`}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                              >
+                                <Star className="h-3.5 w-3.5" />
+                                Đánh giá đối tác
+                              </Link>
+                            )
+                          )}
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-                          Tiến độ các mốc thanh toán ({totalMilestones})
+                      {/* Key Metadata Strip */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                        <div className="flex items-center gap-2.5 rounded-xl bg-surface-subtle/60 px-3 py-2 border border-border/60">
+                          <User className="h-4 w-4 text-primary shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-[10px] text-text-muted">
+                              {isClient ? 'Người thực hiện' : 'Khách hàng'}
+                            </div>
+                            <div className="text-xs font-bold text-foreground truncate">
+                              {isClient ? (contract.freelancerName || 'Freelancer') : contract.clientName}
+                            </div>
+                          </div>
                         </div>
+
+                        <div className="flex items-center gap-2.5 rounded-xl bg-surface-subtle/60 px-3 py-2 border border-border/60">
+                          <Wallet className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-[10px] text-text-muted">Ngân sách thỏa thuận</div>
+                            <div className="text-xs font-bold font-mono text-foreground truncate">
+                              {formatCurrency(contract.agreedBudget)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 rounded-xl bg-surface-subtle/60 px-3 py-2 border border-border/60">
+                          <Calendar className="h-4 w-4 text-blue-600 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-[10px] text-text-muted">Thời hạn thực hiện</div>
+                            <div className="text-xs font-bold text-foreground truncate">
+                              {formatDate(contract.startDate)} – {formatDate(contract.endDate)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Visual Progress & Budget Allocation Bars */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div className="rounded-xl border border-border bg-surface-subtle/30 p-3.5 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">Tiến độ nghiệm thu</span>
+                            <span className="font-bold text-emerald-700">
+                              {acceptedMilestones}/{totalMilestones} mốc ({progressPct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-surface-subtle overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-border bg-surface-subtle/30 p-3.5 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">
+                              Phân bổ ngân sách ({allocationPct}%)
+                            </span>
+                            <span className="font-mono text-2xs text-text-secondary">
+                              {remainingBudget > 0
+                                ? `Còn: ${formatCurrency(remainingBudget)}`
+                                : 'Đã phân bổ 100%'}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-surface-subtle overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-primary transition-all"
+                              style={{ width: `${allocationPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Milestones Body */}
+                    <div className="p-5 sm:p-6 bg-surface-subtle/20 space-y-4">
+                      {!isClient && contract.status === 1 && contract.freelancerHasBankAccount === false && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
+                          <div className="flex items-center gap-2">
+                            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                            <span>
+                              <strong>Chưa cấu hình tài khoản ngân hàng nhận VietQR:</strong> Hãy cập nhật tài khoản ngân hàng để khách hàng có thể quét mã thanh toán nghiệm thu.
+                            </span>
+                          </div>
+                          <Link
+                            href="/dashboard/settings"
+                            className="rounded-lg bg-amber-600 px-3 py-1.5 text-2xs font-bold text-white hover:bg-amber-700 shrink-0"
+                          >
+                            Cập nhật ngân hàng →
+                          </Link>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                          Danh sách cột mốc thanh toán ({totalMilestones})
+                        </div>
+
                         {isClient && contract.status === 1 && (
                           <div className="flex flex-wrap items-center gap-2">
-                            {(totalMilestones === 0 || acceptedMilestones === totalMilestones) && (
+                            {totalMilestones > 0 && acceptedMilestones === totalMilestones && allocatedBudget === contract.agreedBudget && (
                               <button
                                 onClick={() => {
                                   setTargetContractToComplete(contract);
                                   setCompleteError(null);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-2xs font-semibold text-white hover:bg-emerald-700 cursor-pointer shadow-2xs"
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-2xs font-semibold text-white hover:bg-emerald-700 cursor-pointer shadow-2xs"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Hoàn thành hợp đồng
@@ -873,9 +1201,10 @@ export default function WorkContractsPage() {
                                 setNewMilestoneDueDate('');
                                 setCreateMilestoneError(null);
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-surface border border-border px-2.5 py-1 text-2xs font-semibold text-primary hover:bg-surface-subtle cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-2xs font-semibold text-white hover:bg-primary-hover cursor-pointer shadow-2xs"
                             >
-                              + Thêm mốc mới
+                              <Plus className="h-3.5 w-3.5" />
+                              Thêm mốc mới
                             </button>
                             <button
                               onClick={() => {
@@ -883,7 +1212,7 @@ export default function WorkContractsPage() {
                                 setCancelReason('');
                                 setCancelError(null);
                               }}
-                              className="text-2xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                              className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-2xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
                             >
                               Hủy hợp đồng
                             </button>
@@ -892,27 +1221,62 @@ export default function WorkContractsPage() {
                       </div>
 
                       {totalMilestones === 0 ? (
-                        <p className="text-xs text-text-muted italic">Hợp đồng này chưa tạo mốc bàn giao.</p>
+                        <div className="rounded-xl border border-dashed border-border bg-surface p-8 text-center space-y-2">
+                          <p className="text-xs font-medium text-text-secondary">
+                            Hợp đồng này chưa có cột mốc bàn giao nào.
+                          </p>
+                          {isClient && contract.status === 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetContractForMilestone(contract);
+                                setNewMilestoneTitle('');
+                                setNewMilestoneDescription('');
+                                setNewMilestoneAmount('');
+                                setNewMilestoneDueDate('');
+                                setCreateMilestoneError(null);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Tạo cột mốc đầu tiên
+                            </button>
+                          )}
+                        </div>
                       ) : (
                         <div className="space-y-3">
                           {contract.milestones.map((milestone, idx) => {
-                            const canSubmit = !isClient && (milestone.status === 0 || milestone.status === 1 || milestone.status === 3);
-                            const canReview = isClient && milestone.status === 2;
+                            const isPendingVerification =
+                              milestone.status === 2 && milestone.latestPaymentStatus === 'PendingVerification';
+                            const canSubmit =
+                              !isClient &&
+                              contract.status === 1 &&
+                              (milestone.status === 0 || milestone.status === 1 || milestone.status === 3);
+                            const canReview =
+                              isClient &&
+                              contract.status === 1 &&
+                              milestone.status === 2 &&
+                              !isPendingVerification;
 
                             return (
                               <div
                                 key={milestone.id}
                                 className="rounded-xl border border-border bg-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:border-brand-200 transition-colors"
                               >
-                                <div className="space-y-1 flex-1">
-                                  <div className="flex items-center gap-2">
+                                <div className="space-y-1.5 flex-1 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <span className="h-5 w-5 rounded-full bg-navy-900 text-white font-bold text-2xs flex items-center justify-center shrink-0">
                                       #{idx + 1}
                                     </span>
                                     <h3 className="text-xs font-bold text-foreground">
                                       {milestone.title}
                                     </h3>
-                                    {getMilestoneStatusBadge(milestone.status)}
+                                    {isPendingVerification ? (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-2xs font-semibold text-sky-700 border border-sky-200">
+                                        Đã báo chuyển khoản • Chờ đối soát
+                                      </span>
+                                    ) : (
+                                      getMilestoneStatusBadge(milestone.status)
+                                    )}
                                   </div>
 
                                   {milestone.description && (
@@ -935,7 +1299,7 @@ export default function WorkContractsPage() {
                                   )}
                                 </div>
 
-                                <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
+                                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-border">
                                   <div className="text-left sm:text-right">
                                     <div className="text-xs font-bold text-foreground font-mono">
                                       {formatCurrency(milestone.amount)}
@@ -952,6 +1316,19 @@ export default function WorkContractsPage() {
                                       className="rounded-lg bg-primary hover:bg-primary-hover px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
                                     >
                                       Nộp bàn giao
+                                    </button>
+                                  )}
+
+                                  {/* Freelancer Confirm Receipt Directly on Work Page */}
+                                  {!isClient && contract.status === 1 && isPendingVerification && (
+                                    <button
+                                      type="button"
+                                      disabled={confirmingReceiptId === milestone.id}
+                                      onClick={() => handleFreelancerConfirmReceipt(milestone.id)}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs disabled:opacity-50 transition-colors cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      {confirmingReceiptId === milestone.id ? 'Đang xác nhận...' : 'Xác nhận đã nhận tiền'}
                                     </button>
                                   )}
 
@@ -1018,19 +1395,18 @@ export default function WorkContractsPage() {
                         </div>
                       )}
                     </div>
-                    );
-                  })()}
-
+                  </div>
+                );
+              })() : (
+                <div className="rounded-2xl border border-dashed border-border bg-surface p-12 text-center space-y-2">
+                  <Briefcase className="h-8 w-8 text-text-muted opacity-40 mx-auto" />
+                  <p className="text-xs font-semibold text-foreground">Chọn một hợp đồng ở danh sách bên trái</p>
+                  <p className="text-2xs text-text-muted">
+                    Chi tiết tiến độ, ngân sách và danh sách cột mốc sẽ hiển thị tại đây.
+                  </p>
                 </div>
-              );
-            })}
-            <Pagination
-              page={contractsPage}
-              total={filteredContracts.length}
-              pageSize={CONTRACTS_PAGE_SIZE}
-              onPageChange={setContractsPage}
-              scrollToTop
-            />
+              )}
+            </div>
           </div>
         )}
 
@@ -1065,10 +1441,22 @@ export default function WorkContractsPage() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-foreground mb-1.5">
-                  Ghi chú hoặc đường dẫn bàn giao (Git repo, Figma, tài liệu...)
-                </label>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-foreground">
+                    Ghi chú hoặc đường dẫn bàn giao (Git repo, Figma, tài liệu...)
+                  </label>
+                  <label className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-border/40 cursor-pointer">
+                    <Paperclip className="h-3 w-3 text-primary" />
+                    <span>{uploadingDeliverable ? 'Đang tải lên...' : 'Đính kèm tệp'}</span>
+                    <input
+                      type="file"
+                      disabled={uploadingDeliverable}
+                      onChange={handleDeliverableFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
                 <textarea
                   rows={4}
                   value={submissionNotes}
@@ -1204,25 +1592,24 @@ export default function WorkContractsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-foreground mb-1">Số tiền (VND) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={editMilestoneAmount}
-                    onChange={(e) => setEditMilestoneAmount(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground font-mono focus:border-primary focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-foreground mb-1">Hạn chót *</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <CurrencyInput
+                  label="Số tiền (VND)"
+                  required
+                  value={editMilestoneAmount}
+                  onChange={setEditMilestoneAmount}
+                  placeholder="VD: 10.000.000"
+                  suffix="₫"
+                  wordUnit="đồng"
+                />
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-foreground">Hạn chót <span className="text-rose-500">*</span></label>
                   <input
                     type="date"
                     required
                     value={editMilestoneDueDate}
                     onChange={(e) => setEditMilestoneDueDate(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                    className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
@@ -1265,6 +1652,21 @@ export default function WorkContractsPage() {
               </button>
             </div>
 
+            {(() => {
+              const allocated = targetContractForMilestone.milestones?.reduce((s, m) => s + (m.amount || 0), 0) || 0;
+              const remaining = Math.max(0, (targetContractForMilestone.agreedBudget || 0) - allocated);
+              return remaining === 0 ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-2xs text-amber-800">
+                  Ngân sách hợp đồng ({formatCurrency(targetContractForMilestone.agreedBudget)}) đã được phân bổ đủ 100% vào các cột mốc hiện có. Để chia nhỏ thành nhiều giai đoạn, hãy bấm <strong>Sửa</strong> trên cột mốc hiện tại để giảm số tiền trước, sau đó thêm mốc mới cho phần ngân sách còn lại.
+                </div>
+              ) : (
+                <div className="rounded-lg border border-border bg-surface-subtle p-2.5 text-2xs text-text-secondary">
+                  Ngân sách còn lại chưa phân bổ:{' '}
+                  <strong className="font-mono text-primary">{formatCurrency(remaining)}</strong>
+                </div>
+              );
+            })()}
+
             {createMilestoneError && (
               <div className="rounded-lg bg-danger-bg p-3 text-xs text-danger border border-rose-200">
                 {createMilestoneError}
@@ -1295,26 +1697,24 @@ export default function WorkContractsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-foreground mb-1">Số tiền thanh toán (VND) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={newMilestoneAmount}
-                    onChange={(e) => setNewMilestoneAmount(e.target.value)}
-                    placeholder="VD: 5000000"
-                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground font-mono focus:border-primary focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-foreground mb-1">Hạn chót (Deadline) *</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <CurrencyInput
+                  label="Số tiền thanh toán (VND)"
+                  required
+                  value={newMilestoneAmount}
+                  onChange={setNewMilestoneAmount}
+                  placeholder="VD: 5.000.000"
+                  suffix="₫"
+                  wordUnit="đồng"
+                />
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-foreground">Hạn chót (Deadline) <span className="text-rose-500">*</span></label>
                   <input
                     type="date"
                     required
                     value={newMilestoneDueDate}
                     onChange={(e) => setNewMilestoneDueDate(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                    className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>

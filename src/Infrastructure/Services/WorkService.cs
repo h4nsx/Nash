@@ -20,6 +20,9 @@ public class WorkService : IWorkService
 
     public async Task<(bool Success, Guid MilestoneId, string[] Errors)> CreateMilestoneAsync(Guid contractId, CreateMilestoneDto request, string clientId)
     {
+        if (string.IsNullOrWhiteSpace(request.Title))
+            return (false, Guid.Empty, new[] { "Tiêu đề cột mốc không được để trống." });
+
         if (request.Amount <= 0)
             return (false, Guid.Empty, new[] { "Số tiền cột mốc phải lớn hơn 0 VND." });
 
@@ -40,8 +43,8 @@ public class WorkService : IWorkService
         var milestone = new Milestone
         {
             ContractId = contractId,
-            Title = request.Title,
-            Description = request.Description,
+            Title = request.Title.Trim(),
+            Description = request.Description?.Trim() ?? string.Empty,
             Amount = request.Amount,
             DueDate = Domain.Common.DateTimeUtc.EnsureUtc(request.DueDate),
             Status = MilestoneStatus.Pending,
@@ -174,6 +177,11 @@ public class WorkService : IWorkService
         if (milestone.Status != MilestoneStatus.Submitted)
             return (false, new[] { "Chỉ có thể yêu cầu chỉnh sửa khi mốc thanh toán đã được nộp." });
 
+        var hasPendingVerification = await _context.PaymentTransactions.AnyAsync(pt =>
+            pt.MilestoneId == milestoneId && pt.Status == "PendingVerification");
+        if (hasPendingVerification)
+            return (false, new[] { "Cột mốc này đang có giao dịch chuyển khoản chờ đối soát. Vui lòng hoàn tất hoặc từ chối đối soát trước khi yêu cầu chỉnh sửa." });
+
         milestone.Status = MilestoneStatus.ChangesRequested;
         milestone.FeedbackNotes = feedback;
         milestone.UpdatedAt = DateTime.UtcNow;
@@ -289,6 +297,13 @@ public class WorkService : IWorkService
         if (contract.Status != ContractStatus.Active)
         {
             return (false, new[] { "Chỉ có thể hủy hợp đồng đang hoạt động." });
+        }
+
+        var hasPendingPayment = await _context.PaymentTransactions.AnyAsync(pt =>
+            pt.ContractId == contractId && pt.Status == "PendingVerification");
+        if (hasPendingPayment)
+        {
+            return (false, new[] { "Hợp đồng đang có giao dịch chuyển khoản chờ đối soát. Vui lòng xử lý giao dịch trước khi hủy hợp đồng." });
         }
 
         contract.Status = ContractStatus.Cancelled;
@@ -445,6 +460,7 @@ public class WorkService : IWorkService
             .Include(c => c.Project)
                 .ThenInclude(p => p.Client)
             .Include(c => c.Freelancer)
+                .ThenInclude(u => u.FreelancerProfile)
             .Include(c => c.AcceptedDraft)
             .Include(c => c.Milestones)
             .Include(c => c.Reviews)
@@ -467,7 +483,10 @@ public class WorkService : IWorkService
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
 
-        return contracts.Select(MapToContractDto).ToList();
+        var milestoneIds = contracts.SelectMany(c => c.Milestones).Select(m => m.Id).ToList();
+        var txByMilestone = await LoadLatestPaymentsByMilestoneAsync(milestoneIds);
+
+        return contracts.Select(c => MapToContractDto(c, txByMilestone)).ToList();
     }
 
     public async Task<ContractDto?> GetContractByIdAsync(Guid contractId, string userId)
@@ -477,12 +496,18 @@ public class WorkService : IWorkService
             .Include(c => c.Project)
                 .ThenInclude(p => p.Client)
             .Include(c => c.Freelancer)
+                .ThenInclude(u => u.FreelancerProfile)
             .Include(c => c.AcceptedDraft)
             .Include(c => c.Milestones)
             .Include(c => c.Reviews)
             .FirstOrDefaultAsync(c => c.Id == contractId && (c.FreelancerId == userGuid || c.Project.ClientId == userGuid));
 
-        return contract == null ? null : MapToContractDto(contract);
+        if (contract == null) return null;
+
+        var milestoneIds = contract.Milestones.Select(m => m.Id).ToList();
+        var txByMilestone = await LoadLatestPaymentsByMilestoneAsync(milestoneIds);
+
+        return MapToContractDto(contract, txByMilestone);
     }
 
     public async Task<List<MilestoneDto>> GetContractMilestonesAsync(Guid contractId, string userId)
@@ -495,23 +520,55 @@ public class WorkService : IWorkService
 
         if (contract == null) return new List<MilestoneDto>();
 
+        var milestoneIds = contract.Milestones.Select(m => m.Id).ToList();
+        var txByMilestone = await LoadLatestPaymentsByMilestoneAsync(milestoneIds);
+
         return contract.Milestones
             .OrderBy(m => m.DueDate)
-            .Select(m => new MilestoneDto
+            .Select(m =>
             {
-                Id = m.Id,
-                ContractId = m.ContractId,
-                Title = m.Title,
-                Description = m.Description,
-                Amount = m.Amount,
-                DueDate = m.DueDate,
-                Status = m.Status,
-                SubmissionNotes = m.SubmissionNotes,
-                FeedbackNotes = m.FeedbackNotes,
-                CreatedAt = m.CreatedAt,
-                UpdatedAt = m.UpdatedAt
+                txByMilestone.TryGetValue(m.Id, out var latestTx);
+                return new MilestoneDto
+                {
+                    Id = m.Id,
+                    ContractId = m.ContractId,
+                    Title = m.Title,
+                    Description = m.Description,
+                    Amount = m.Amount,
+                    DueDate = m.DueDate,
+                    Status = m.Status,
+                    SubmissionNotes = m.SubmissionNotes,
+                    FeedbackNotes = m.FeedbackNotes,
+                    LatestPaymentStatus = latestTx.Status,
+                    LatestPaymentTransactionCode = latestTx.Code,
+                    CreatedAt = m.CreatedAt,
+                    UpdatedAt = m.UpdatedAt
+                };
             })
             .ToList();
+    }
+
+    private async Task<Dictionary<Guid, (string? Status, string? Code)>> LoadLatestPaymentsByMilestoneAsync(List<Guid> milestoneIds)
+    {
+        if (milestoneIds.Count == 0)
+            return new Dictionary<Guid, (string? Status, string? Code)>();
+
+        var txs = await _context.PaymentTransactions
+            .AsNoTracking()
+            .Where(pt => milestoneIds.Contains(pt.MilestoneId))
+            .OrderByDescending(pt => pt.CreatedAt)
+            .Select(pt => new { pt.MilestoneId, pt.Status, pt.TransactionCode })
+            .ToListAsync();
+
+        var result = new Dictionary<Guid, (string? Status, string? Code)>();
+        foreach (var tx in txs)
+        {
+            if (!result.ContainsKey(tx.MilestoneId))
+            {
+                result[tx.MilestoneId] = (tx.Status, tx.TransactionCode);
+            }
+        }
+        return result;
     }
 
     public async Task<PagedItems<AdminContractSummaryDto>> GetAdminContractsAsync(string? status = null, string? search = null, int page = 1, int pageSize = 100)
@@ -561,8 +618,13 @@ public class WorkService : IWorkService
         return new PagedItems<AdminContractSummaryDto>(items, totalCount, effectivePage, effectivePageSize);
     }
 
-    private static ContractDto MapToContractDto(Contract c)
+    private static ContractDto MapToContractDto(Contract c, Dictionary<Guid, (string? Status, string? Code)> txByMilestone)
     {
+        var profile = c.Freelancer?.FreelancerProfile;
+        var hasBank = profile != null &&
+                      !string.IsNullOrWhiteSpace(profile.BankBin) &&
+                      !string.IsNullOrWhiteSpace(profile.BankAccountNumber);
+
         return new ContractDto
         {
             Id = c.Id,
@@ -573,6 +635,7 @@ public class WorkService : IWorkService
             ClientName = c.Project?.Client != null ? $"{c.Project.Client.LastName} {c.Project.Client.FirstName}".Trim() : string.Empty,
             FreelancerId = c.FreelancerId,
             FreelancerName = c.Freelancer != null ? $"{c.Freelancer.LastName} {c.Freelancer.FirstName}".Trim() : string.Empty,
+            FreelancerHasBankAccount = hasBank,
             AgreedBudget = c.AgreedBudget,
             StartDate = c.StartDate,
             EndDate = c.EndDate,
@@ -581,19 +644,25 @@ public class WorkService : IWorkService
             CreatedAt = c.CreatedAt,
             Milestones = c.Milestones
                 .OrderBy(m => m.DueDate)
-                .Select(m => new MilestoneDto
+                .Select(m =>
                 {
-                    Id = m.Id,
-                    ContractId = m.ContractId,
-                    Title = m.Title,
-                    Description = m.Description,
-                    Amount = m.Amount,
-                    DueDate = m.DueDate,
-                    Status = m.Status,
-                    SubmissionNotes = m.SubmissionNotes,
-                    FeedbackNotes = m.FeedbackNotes,
-                    CreatedAt = m.CreatedAt,
-                    UpdatedAt = m.UpdatedAt
+                    txByMilestone.TryGetValue(m.Id, out var latestTx);
+                    return new MilestoneDto
+                    {
+                        Id = m.Id,
+                        ContractId = m.ContractId,
+                        Title = m.Title,
+                        Description = m.Description,
+                        Amount = m.Amount,
+                        DueDate = m.DueDate,
+                        Status = m.Status,
+                        SubmissionNotes = m.SubmissionNotes,
+                        FeedbackNotes = m.FeedbackNotes,
+                        LatestPaymentStatus = latestTx.Status,
+                        LatestPaymentTransactionCode = latestTx.Code,
+                        CreatedAt = m.CreatedAt,
+                        UpdatedAt = m.UpdatedAt
+                    };
                 }).ToList(),
             Reviews = c.Reviews
                 .Select(r => new ReviewItemDto

@@ -86,6 +86,10 @@ export default function PublicProjectDetailPage() {
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [verifiedSkills, setVerifiedSkills] = useState<VerifiedSkill[]>([]);
+  const [freelancerMeta, setFreelancerMeta] = useState<{
+    isAvailable: boolean;
+    yearsOfExperience?: number | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,15 +125,34 @@ export default function PublicProjectDetailPage() {
         if (res.success && res.data) setVerifiedSkills(res.data);
       })
       .catch(() => {});
+    apiClient<{ isAvailable: boolean; yearsOfExperience?: number | null }>('/users/me/profile')
+      .then((res) => {
+        if (res.success && res.data) setFreelancerMeta(res.data);
+      })
+      .catch(() => {});
   }, [user?.role]);
 
   const isEligible = (() => {
     if (!project) return false;
+    if (freelancerMeta && !freelancerMeta.isAvailable) return false;
     const mandatory = project.skillRequirements.filter((r) => r.isMandatory);
     if (mandatory.length === 0) return true;
-    return mandatory.every((req) =>
-      verifiedSkills.some((vs) => vs.skillName.toLowerCase() === req.skillName.toLowerCase())
-    );
+    return mandatory.every((req) => {
+      const hasSkill = verifiedSkills.some(
+        (vs) => vs.skillName.toLowerCase() === req.skillName.toLowerCase()
+      );
+      if (!hasSkill) return false;
+      if (req.minimumExperienceYears && req.minimumExperienceYears > 0) {
+        if (
+          freelancerMeta == null ||
+          freelancerMeta.yearsOfExperience == null ||
+          freelancerMeta.yearsOfExperience < req.minimumExperienceYears
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
   })();
 
   const budgetDisplay = project
@@ -188,7 +211,7 @@ export default function PublicProjectDetailPage() {
                   <Sparkles className="h-3.5 w-3.5" />
                   {project.category || 'Công nghệ thông tin'}
                 </span>
-                {project.status === 1 && (
+                {project.status === 2 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3" /> Đang tuyển ứng viên
                   </span>

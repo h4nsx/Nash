@@ -115,9 +115,18 @@ export async function middleware(request: NextRequest) {
     }
 
     if (
-      (pathname.startsWith('/dashboard/skills') || pathname.startsWith('/dashboard/profile')) &&
+      (pathname.startsWith('/dashboard/skills') ||
+        pathname.startsWith('/dashboard/profile') ||
+        pathname.startsWith('/dashboard/projects') ||
+        pathname.startsWith('/dashboard/earnings')) &&
       role === 'Client'
     ) {
+      if (pathname.startsWith('/dashboard/projects')) {
+        return NextResponse.redirect(new URL('/dashboard/client/projects', request.url));
+      }
+      if (pathname.startsWith('/dashboard/earnings')) {
+        return NextResponse.redirect(new URL('/dashboard/client/payments', request.url));
+      }
       return NextResponse.redirect(new URL('/dashboard/client/profile', request.url));
     }
   }

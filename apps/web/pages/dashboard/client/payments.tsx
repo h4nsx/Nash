@@ -271,13 +271,17 @@ export default function ClientPaymentsPage() {
                       {formatDateTime(tx.completedAt || tx.createdAt)}
                     </td>
                     <td className="p-3.5 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setReceiptTx(tx)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
-                      >
-                        <Printer className="h-3 w-3" /> Xem biên lai
-                      </button>
+                      {tx.status === 'Completed' ? (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptTx(tx)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
+                        >
+                          <Printer className="h-3 w-3" /> Xem biên lai
+                        </button>
+                      ) : (
+                        <span className="text-2xs text-text-muted italic">Chưa hoàn tất</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -335,7 +339,7 @@ export default function ClientPaymentsPage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-text-muted">Trạng thái:</span>
-                  <span className="font-bold text-emerald-700">{receiptTx.status}</span>
+                  <span className="font-bold text-emerald-700">Hoàn tất</span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-text-muted">Thời gian:</span>

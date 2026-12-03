@@ -6,6 +6,7 @@ import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { apiUploadFile } from '@/lib/api/client';
 import { escapeHtml, isSafeHttpUrl } from '@/lib/sanitize';
+import { toast } from '@/components/ui/ToastProvider';
 import {
   Bold,
   Italic,
@@ -84,7 +85,7 @@ export function RichTextEditor({
       return;
     }
     if (!isSafeHttpUrl(trimmed)) {
-      alert('Chỉ chấp nhận đường dẫn bắt đầu bằng http:// hoặc https://.');
+      toast.warning('Chỉ chấp nhận đường dẫn bắt đầu bằng http:// hoặc https://.');
       return;
     }
     editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
@@ -104,7 +105,7 @@ export function RichTextEditor({
       }
     } catch (err) {
       console.error(err);
-      alert('Tải ảnh lên thất bại.');
+      toast.error('Tải ảnh lên thất bại.');
     } finally {
       setUploading(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
@@ -130,7 +131,7 @@ export function RichTextEditor({
       }
     } catch (err) {
       console.error(err);
-      alert('Đính kèm tài liệu thất bại.');
+      toast.error('Đính kèm tài liệu thất bại.');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

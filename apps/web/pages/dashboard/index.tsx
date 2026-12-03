@@ -69,6 +69,7 @@ interface FreelancerProfile {
   isAvailable: boolean;
   hourlyRate?: number;
   yearsOfExperience?: number;
+  bankAccountNumber?: string;
 }
 
 interface ClientProject {
@@ -288,6 +289,46 @@ export default function DashboardOverviewPage() {
             </button>
           </div>
         </div>
+
+        {/* Freelancer Smart Match & Payout Readiness Checklist */}
+        {!loading && !isClient && profile && (
+          verifiedSkills.length === 0 ||
+          profile.yearsOfExperience == null ||
+          !profile.hourlyRate ||
+          !profile.bankAccountNumber
+        ) && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5 text-xs">
+            <div className="font-bold text-amber-900">
+              Hoàn thiện hồ sơ để lọt Top 3 Smart Match &amp; nhận thanh toán VietQR suôn sẻ:
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {verifiedSkills.length === 0 && (
+                <Link
+                  href="/dashboard/skills"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-surface px-3 py-1.5 font-semibold text-foreground hover:border-primary hover:text-primary"
+                >
+                  • Làm ít nhất 1 bài thi kỹ năng →
+                </Link>
+              )}
+              {(profile.yearsOfExperience == null || !profile.hourlyRate) && (
+                <Link
+                  href="/dashboard/profile/edit"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-surface px-3 py-1.5 font-semibold text-foreground hover:border-primary hover:text-primary"
+                >
+                  • Cập nhật số năm KN &amp; mức thù lao giờ →
+                </Link>
+              )}
+              {!profile.bankAccountNumber && (
+                <Link
+                  href="/dashboard/settings"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-surface px-3 py-1.5 font-semibold text-foreground hover:border-primary hover:text-primary"
+                >
+                  • Cấu hình tài khoản ngân hàng VietQR →
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* 4 Core KPI Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -578,7 +619,7 @@ export default function DashboardOverviewPage() {
                           </p>
                         </div>
                         <span className="text-2xs font-semibold px-2 py-0.5 rounded bg-brand-50 text-primary border border-brand-200">
-                          Top 3 Match
+                          {invitation.status === 4 ? 'Đang thương lượng' : 'Lời mời hợp tác'}
                         </span>
                       </div>
 

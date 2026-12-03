@@ -29,8 +29,12 @@ export interface Project {
   id: string;
   title: string;
   description: string;
+  pricingType?: number;
+  scope?: number;
   budgetMin?: number;
   budgetMax?: number;
+  hourlyRateMin?: number;
+  hourlyRateMax?: number;
   startDate?: string;
   endDate?: string;
   status: number;
@@ -158,6 +162,28 @@ export default function PublicProjectsPage({
     }).format(val);
   };
 
+  const renderProjectPrice = (p: Project) => {
+    if (p.pricingType === 1) {
+      const min = p.hourlyRateMin != null ? `${new Intl.NumberFormat('vi-VN').format(p.hourlyRateMin)} ₫/giờ` : null;
+      const max = p.hourlyRateMax != null ? `${new Intl.NumberFormat('vi-VN').format(p.hourlyRateMax)} ₫/giờ` : null;
+      if (min && max) return `${min} – ${max}`;
+      return max || min || 'Thỏa thuận';
+    }
+    if (p.budgetMin && p.budgetMax) {
+      return `${formatCurrency(p.budgetMin)} – ${formatCurrency(p.budgetMax)}`;
+    }
+    return formatCurrency(p.budgetMax ?? p.budgetMin);
+  };
+
+  const getEstimatedTotalBudget = (p: Project) => {
+    if (p.pricingType === 1) {
+      const hours = p.scope === 0 ? 40 : p.scope === 2 ? 320 : 160;
+      const rate = p.hourlyRateMax || p.hourlyRateMin || 0;
+      return rate * hours;
+    }
+    return p.budgetMax || p.budgetMin || 0;
+  };
+
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return '';
     try {
@@ -173,18 +199,24 @@ export default function PublicProjectsPage({
 
   // Filter Logic
   const filteredProjects = projects.filter((project) => {
+    const query = searchQuery.toLowerCase();
+    const title = (project.title || '').toLowerCase();
+    const desc = (project.description || '').toLowerCase();
+    const reqs = Array.isArray(project.skillRequirements) ? project.skillRequirements : [];
+
     const matchesSearch =
-      project.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.description.toLowerCase().includes(searchQuery.toLowerCase());
+      !query ||
+      title.includes(query) ||
+      desc.includes(query);
 
     const matchesSkill =
       selectedSkill === 'all' ||
-      project.skillRequirements.some(
-        (r) => r.skillName.toLowerCase() === selectedSkill.toLowerCase()
+      reqs.some(
+        (r) => (r.skillName || '').toLowerCase() === selectedSkill.toLowerCase()
       );
 
     let matchesBudget = true;
-    const max = project.budgetMax || project.budgetMin || 0;
+    const max = getEstimatedTotalBudget(project);
     if (budgetRange === 'under_20m') matchesBudget = max < 20000000;
     else if (budgetRange === '20m_50m') matchesBudget = max >= 20000000 && max <= 50000000;
     else if (budgetRange === 'over_50m') matchesBudget = max > 50000000;
@@ -222,7 +254,7 @@ export default function PublicProjectsPage({
             {/* Action button tailored by user role */}
             {user?.role === 'Freelancer' ? (
               <Link
-                href="/dashboard/profile"
+                href="/dashboard/skills"
                 className="inline-flex items-center gap-2 rounded-lg bg-primary hover:bg-primary-hover px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors shrink-0 self-start md:self-auto"
               >
                 <Sparkles className="h-4 w-4" /> Làm bài test kỹ năng
@@ -384,11 +416,11 @@ export default function PublicProjectsPage({
 
                     {/* Budget & Action */}
                     <div className="text-left sm:text-right shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
-                      <span className="text-2xs text-text-muted block">Ngân sách dự kiến</span>
+                      <span className="text-2xs text-text-muted block">
+                        {project.pricingType === 1 ? 'Mức thù lao theo giờ' : 'Ngân sách dự kiến'}
+                      </span>
                       <div className="text-base font-extrabold text-primary font-mono">
-                        {project.budgetMin && project.budgetMax
-                          ? `${formatCurrency(project.budgetMin)} – ${formatCurrency(project.budgetMax)}`
-                          : formatCurrency(project.budgetMax || project.budgetMin)}
+                        {renderProjectPrice(project)}
                       </div>
                     </div>
                   </div>
@@ -417,13 +449,23 @@ export default function PublicProjectsPage({
                         onClick={() => setSelectedProject(project)}
                         className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-subtle transition-colors cursor-pointer"
                       >
-                        Xem chi tiết
+                        Xem nhanh
                       </button>
                       <Link
-                        href="/register?role=freelancer"
+                        href={
+                          user?.role === 'Freelancer'
+                            ? `/projects/${project.id}`
+                            : user?.role === 'Client'
+                            ? '/dashboard/client/projects'
+                            : '/register?role=freelancer'
+                        }
                         className="rounded-lg bg-primary hover:bg-primary-hover px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors"
                       >
-                        Nhận dự án này
+                        {user?.role === 'Freelancer'
+                          ? 'Kiểm tra điều kiện Match'
+                          : user?.role === 'Client'
+                          ? 'Quản lý dự án'
+                          : 'Nhận dự án này'}
                       </Link>
                     </div>
                   </div>
@@ -460,11 +502,11 @@ export default function PublicProjectsPage({
 
             <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-surface-subtle border border-border text-xs">
               <div>
-                <span className="text-2xs text-text-muted block">Ngân sách dự kiến</span>
-                <span className="font-bold text-foreground font-mono text-sm text-primary">
-                  {selectedProject.budgetMin && selectedProject.budgetMax
-                    ? `${formatCurrency(selectedProject.budgetMin)} – ${formatCurrency(selectedProject.budgetMax)}`
-                    : formatCurrency(selectedProject.budgetMax || selectedProject.budgetMin)}
+                <span className="text-2xs text-text-muted block">
+                  {selectedProject.pricingType === 1 ? 'Mức thù lao theo giờ' : 'Ngân sách dự kiến'}
+                </span>
+                <span className="font-bold font-mono text-sm text-primary">
+                  {renderProjectPrice(selectedProject)}
                 </span>
               </div>
               <div>

@@ -138,8 +138,9 @@ export default function CategoriesPage({
   const filteredCategories = categories.filter((c) => {
     const query = searchQuery.toLowerCase().trim();
     return (
-      c.name.toLowerCase().includes(query) ||
-      (c.description && c.description.toLowerCase().includes(query))
+      !query ||
+      (c.name || '').toLowerCase().includes(query) ||
+      (c.description || '').toLowerCase().includes(query)
     );
   });
 
@@ -329,7 +330,7 @@ export default function CategoriesPage({
               <div className="shrink-0">
                 {user?.role === 'Freelancer' ? (
                   <Link
-                    href="/dashboard/profile"
+                    href="/dashboard/skills"
                     className="inline-flex items-center gap-2 rounded-lg bg-primary hover:bg-primary-hover px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors"
                   >
                     <Award className="h-4 w-4" /> Làm bài test ngay

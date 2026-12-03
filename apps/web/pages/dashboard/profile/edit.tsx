@@ -1,10 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { useAuth } from '@/lib/auth/AuthContext';
+import {
+  groupWorkExperiencesByCompany,
+  sortWorkExperiences,
+  groupEducationsBySchool,
+  sortEducations,
+} from '@/lib/workExperience';
 import {
   User,
   Briefcase,
@@ -12,6 +19,7 @@ import {
   Award,
   Globe,
   Plus,
+  Pencil,
   Trash2,
   Save,
   ArrowLeft,
@@ -121,10 +129,22 @@ export default function EditProfilePage() {
 
   // Item Modals
   const [editingPortfolio, setEditingPortfolio] = useState<PortfolioItem | null>(null);
+  const [editingPortfolioIndex, setEditingPortfolioIndex] = useState<number | null>(null);
+  const [portfolioFormError, setPortfolioFormError] = useState<string | null>(null);
+  const portfolioFormRef = useRef<HTMLDivElement>(null);
   const [techStackInput, setTechStackInput] = useState('');
   const [editingExperience, setEditingExperience] = useState<WorkExperience | null>(null);
+  const [editingExperienceIndex, setEditingExperienceIndex] = useState<number | null>(null);
+  const [experienceFormError, setExperienceFormError] = useState<string | null>(null);
+  const experienceFormRef = useRef<HTMLDivElement>(null);
   const [editingEducation, setEditingEducation] = useState<Education | null>(null);
+  const [editingEducationIndex, setEditingEducationIndex] = useState<number | null>(null);
+  const [educationFormError, setEducationFormError] = useState<string | null>(null);
+  const educationFormRef = useRef<HTMLDivElement>(null);
   const [editingCert, setEditingCert] = useState<Certification | null>(null);
+  const [editingCertIndex, setEditingCertIndex] = useState<number | null>(null);
+  const [certFormError, setCertFormError] = useState<string | null>(null);
+  const certFormRef = useRef<HTMLDivElement>(null);
   const [editingLang, setEditingLang] = useState<LanguageProficiency | null>(null);
 
   useEffect(() => {
@@ -214,55 +234,201 @@ export default function EditProfilePage() {
     }
   };
 
-  // Helper Portfolio Add/Remove
+  // Helper Portfolio Add/Edit/Remove
+  const openPortfolioForm = (item: PortfolioItem, index: number | null) => {
+    setEditingPortfolio({ ...item });
+    setEditingPortfolioIndex(index);
+    setTechStackInput((item.techStack || []).join(', '));
+    setPortfolioFormError(null);
+    setTimeout(() => {
+      portfolioFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
+  };
+
   const handleSavePortfolioItem = () => {
-    if (!editingPortfolio || !editingPortfolio.title) return;
+    if (!editingPortfolio) return;
+    const trimmedTitle = editingPortfolio.title.trim();
+    if (!trimmedTitle) {
+      setPortfolioFormError('Vui lòng nhập Tên dự án trước khi lưu.');
+      return;
+    }
+
     const techStack = techStackInput
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const updatedItem = { ...editingPortfolio, techStack };
-    setPortfolioItems((prev) => [...prev, updatedItem]);
+    const updatedItem: PortfolioItem = {
+      ...editingPortfolio,
+      title: trimmedTitle,
+      role: editingPortfolio.role.trim(),
+      description: editingPortfolio.description.trim(),
+      liveUrl: editingPortfolio.liveUrl?.trim() || '',
+      repoUrl: editingPortfolio.repoUrl?.trim() || '',
+      techStack,
+    };
+
+    if (editingPortfolioIndex !== null) {
+      setPortfolioItems((prev) =>
+        prev.map((item, idx) => (idx === editingPortfolioIndex ? updatedItem : item))
+      );
+    } else {
+      setPortfolioItems((prev) => [...prev, updatedItem]);
+    }
     setEditingPortfolio(null);
+    setEditingPortfolioIndex(null);
+    setPortfolioFormError(null);
     setTechStackInput('');
   };
 
   const handleRemovePortfolioItem = (idx: number) => {
     setPortfolioItems((prev) => prev.filter((_, i) => i !== idx));
+    if (editingPortfolioIndex === idx) {
+      setEditingPortfolio(null);
+      setEditingPortfolioIndex(null);
+      setPortfolioFormError(null);
+    }
   };
 
-  // Helper Experience Add/Remove
+  // Helper Experience Add/Edit/Remove
+  const openExperienceForm = (exp: WorkExperience, index: number | null) => {
+    setEditingExperience({ ...exp });
+    setEditingExperienceIndex(index);
+    setExperienceFormError(null);
+    setTimeout(() => {
+      experienceFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
+  };
+
   const handleSaveExperience = () => {
-    if (!editingExperience || !editingExperience.companyName) return;
-    setWorkExperiences((prev) => [...prev, editingExperience]);
+    if (!editingExperience) return;
+    const companyName = editingExperience.companyName.trim();
+    const position = editingExperience.position.trim();
+    if (!companyName || !position) {
+      setExperienceFormError('Vui lòng nhập đầy đủ Công ty / Tổ chức và Vị trí / Chức danh.');
+      return;
+    }
+
+    const normalized: WorkExperience = {
+      ...editingExperience,
+      companyName,
+      position,
+      endDate: editingExperience.isCurrentRole ? undefined : editingExperience.endDate,
+      description: editingExperience.description.trim(),
+    };
+
+    setWorkExperiences((prev) => {
+      const next =
+        editingExperienceIndex !== null
+          ? prev.map((item, idx) => (idx === editingExperienceIndex ? normalized : item))
+          : [...prev, normalized];
+      return sortWorkExperiences(next);
+    });
     setEditingExperience(null);
+    setEditingExperienceIndex(null);
+    setExperienceFormError(null);
   };
 
   const handleRemoveExperience = (idx: number) => {
     setWorkExperiences((prev) => prev.filter((_, i) => i !== idx));
+    if (editingExperienceIndex === idx) {
+      setEditingExperience(null);
+      setEditingExperienceIndex(null);
+      setExperienceFormError(null);
+    }
   };
 
-  // Helper Education Add/Remove
+  // Helper Education Add/Edit/Remove
+  const openEducationForm = (edu: Education, index: number | null) => {
+    setEditingEducation({ ...edu });
+    setEditingEducationIndex(index);
+    setEducationFormError(null);
+    setTimeout(() => {
+      educationFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
+  };
+
   const handleSaveEducation = () => {
-    if (!editingEducation || !editingEducation.school) return;
-    setEducations((prev) => [...prev, editingEducation]);
+    if (!editingEducation) return;
+    const school = editingEducation.school.trim();
+    if (!school) {
+      setEducationFormError('Vui lòng nhập tên Trường đại học / học viện.');
+      return;
+    }
+
+    const normalized: Education = {
+      ...editingEducation,
+      school,
+      degree: editingEducation.degree.trim(),
+      fieldOfStudy: editingEducation.fieldOfStudy.trim(),
+      startYear: Number.isFinite(editingEducation.startYear) ? editingEducation.startYear : new Date().getFullYear(),
+      endYear: editingEducation.endYear && Number.isFinite(editingEducation.endYear) ? editingEducation.endYear : undefined,
+    };
+
+    setEducations((prev) => {
+      const next =
+        editingEducationIndex !== null
+          ? prev.map((item, idx) => (idx === editingEducationIndex ? normalized : item))
+          : [...prev, normalized];
+      return sortEducations(next);
+    });
     setEditingEducation(null);
+    setEditingEducationIndex(null);
+    setEducationFormError(null);
   };
 
   const handleRemoveEducation = (idx: number) => {
     setEducations((prev) => prev.filter((_, i) => i !== idx));
+    if (editingEducationIndex === idx) {
+      setEditingEducation(null);
+      setEditingEducationIndex(null);
+      setEducationFormError(null);
+    }
   };
 
-  // Helper Certification Add/Remove
+  // Helper Certification Add/Edit/Remove
+  const openCertForm = (cert: Certification, index: number | null) => {
+    setEditingCert({ ...cert });
+    setEditingCertIndex(index);
+    setCertFormError(null);
+    setTimeout(() => {
+      certFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 30);
+  };
+
   const handleSaveCert = () => {
-    if (!editingCert || !editingCert.name) return;
-    setCertifications((prev) => [...prev, editingCert]);
+    if (!editingCert) return;
+    const name = editingCert.name.trim();
+    if (!name) {
+      setCertFormError('Vui lòng nhập Tên chứng chỉ.');
+      return;
+    }
+
+    const normalized: Certification = {
+      ...editingCert,
+      name,
+      issuer: editingCert.issuer.trim(),
+      credentialId: editingCert.credentialId?.trim() || '',
+      credentialUrl: editingCert.credentialUrl?.trim() || '',
+    };
+
+    setCertifications((prev) =>
+      editingCertIndex !== null
+        ? prev.map((item, idx) => (idx === editingCertIndex ? normalized : item))
+        : [...prev, normalized]
+    );
     setEditingCert(null);
+    setEditingCertIndex(null);
+    setCertFormError(null);
   };
 
   const handleRemoveCert = (idx: number) => {
     setCertifications((prev) => prev.filter((_, i) => i !== idx));
+    if (editingCertIndex === idx) {
+      setEditingCert(null);
+      setEditingCertIndex(null);
+      setCertFormError(null);
+    }
   };
 
   // Helper Language Add/Remove
@@ -355,23 +521,21 @@ export default function EditProfilePage() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Mức thù lao mong muốn (VND/giờ)</label>
-              <input
-                type="number"
-                step="10000"
-                min="0"
-                value={hourlyRate}
-                onChange={(e) => setHourlyRate(e.target.value)}
-                placeholder="VD: 300000"
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
-              />
-            </div>
+            <CurrencyInput
+              label="Mức thù lao mong muốn (VND/giờ)"
+              value={hourlyRate}
+              onChange={setHourlyRate}
+              placeholder="VD: 300.000"
+              suffix="₫/giờ"
+              wordUnit="đồng/giờ"
+            />
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">Số năm kinh nghiệm làm việc</label>
               <input
                 type="number"
+                min="0"
+                max="50"
                 value={yearsOfExperience}
                 onChange={(e) => setYearsOfExperience(e.target.value)}
                 placeholder="VD: 5"
@@ -512,18 +676,20 @@ export default function EditProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                setEditingPortfolio({
-                  title: '',
-                  role: '',
-                  description: '',
-                  liveUrl: '',
-                  repoUrl: '',
-                  techStack: [],
-                  imageUrls: []
-                });
-                setTechStackInput('');
-              }}
+              onClick={() =>
+                openPortfolioForm(
+                  {
+                    title: '',
+                    role: '',
+                    description: '',
+                    liveUrl: '',
+                    repoUrl: '',
+                    techStack: [],
+                    imageUrls: [],
+                  },
+                  null
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-border/60 transition-colors border border-border cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" /> Thêm Dự Án
@@ -535,19 +701,39 @@ export default function EditProfilePage() {
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {portfolioItems.map((item, idx) => (
-                <div key={idx} className="relative rounded-xl border border-border bg-surface-subtle/50 p-4 space-y-2">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h4 className="text-xs font-bold text-foreground">{item.title}</h4>
+                <div
+                  key={item.id || idx}
+                  className={`relative rounded-xl border p-4 space-y-2 transition-colors ${
+                    editingPortfolioIndex === idx
+                      ? 'border-primary bg-primary-soft/15'
+                      : 'border-border bg-surface-subtle/50'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-foreground truncate">{item.title}</h4>
                       <p className="text-2xs font-medium text-primary">{item.role}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemovePortfolioItem(idx)}
-                      className="text-text-muted hover:text-rose-600 transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openPortfolioForm(item, idx)}
+                        title="Chỉnh sửa dự án"
+                        aria-label="Chỉnh sửa dự án"
+                        className="rounded-md p-1 text-text-muted hover:bg-surface hover:text-primary transition-colors cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePortfolioItem(idx)}
+                        title="Xóa dự án"
+                        aria-label="Xóa dự án"
+                        className="rounded-md p-1 text-text-muted hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <p className="text-2xs text-text-secondary line-clamp-3">{item.description}</p>
                   <div className="flex flex-wrap gap-1 pt-1">
@@ -562,16 +748,26 @@ export default function EditProfilePage() {
             </div>
           )}
 
-          {/* Add Portfolio Modal Inline */}
+          {/* Add / Edit Portfolio Form Inline */}
           {editingPortfolio && (
-            <div className="rounded-xl border border-primary/40 bg-primary-soft/10 p-4 space-y-3">
-              <h4 className="text-xs font-bold text-foreground">Thêm Dự Án Mới</h4>
+            <div ref={portfolioFormRef} className="rounded-xl border border-primary/40 bg-primary-soft/10 p-4 space-y-3">
+              <h4 className="text-xs font-bold text-foreground">
+                {editingPortfolioIndex !== null ? 'Chỉnh Sửa Dự Án' : 'Thêm Dự Án Mới'}
+              </h4>
+              {portfolioFormError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-2xs font-medium text-rose-700">
+                  {portfolioFormError}
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
                   type="text"
                   placeholder="Tên dự án *"
                   value={editingPortfolio.title}
-                  onChange={(e) => setEditingPortfolio({ ...editingPortfolio, title: e.target.value })}
+                  onChange={(e) => {
+                    setEditingPortfolio({ ...editingPortfolio, title: e.target.value });
+                    if (portfolioFormError) setPortfolioFormError(null);
+                  }}
                   className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground"
                 />
                 <input
@@ -613,17 +809,21 @@ export default function EditProfilePage() {
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditingPortfolio(null)}
-                  className="px-3 py-1 rounded-lg border border-border text-xs"
+                  onClick={() => {
+                    setEditingPortfolio(null);
+                    setEditingPortfolioIndex(null);
+                    setPortfolioFormError(null);
+                  }}
+                  className="px-3 py-1 rounded-lg border border-border text-xs hover:bg-surface-subtle cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="button"
                   onClick={handleSavePortfolioItem}
-                  className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold"
+                  className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover cursor-pointer"
                 >
-                  Xác nhận thêm
+                  {editingPortfolioIndex !== null ? 'Lưu thay đổi' : 'Xác nhận thêm'}
                 </button>
               </div>
             </div>
@@ -640,13 +840,16 @@ export default function EditProfilePage() {
             <button
               type="button"
               onClick={() =>
-                setEditingExperience({
-                  companyName: '',
-                  position: '',
-                  startDate: new Date().toISOString().split('T')[0],
-                  isCurrentRole: true,
-                  description: ''
-                })
+                openExperienceForm(
+                  {
+                    companyName: '',
+                    position: '',
+                    startDate: new Date().toISOString().split('T')[0],
+                    isCurrentRole: true,
+                    description: '',
+                  },
+                  null
+                )
               }
               className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-border/60 transition-colors border border-border cursor-pointer"
             >
@@ -658,44 +861,102 @@ export default function EditProfilePage() {
             <p className="text-2xs text-text-muted italic">Chưa có kinh nghiệm làm việc nào được liệt kê.</p>
           ) : (
             <div className="space-y-3">
-              {workExperiences.map((exp, idx) => (
-                <div key={idx} className="flex items-start justify-between rounded-xl border border-border bg-surface-subtle/50 p-4">
-                  <div className="space-y-1">
-                    <div className="text-xs font-bold text-foreground">{exp.position}</div>
-                    <div className="text-2xs text-primary font-medium">{exp.companyName}</div>
-                    <div className="text-3xs text-text-muted">
-                      {new Date(exp.startDate).toLocaleDateString('vi-VN')} - {exp.isCurrentRole ? 'Hiện tại' : (exp.endDate ? new Date(exp.endDate).toLocaleDateString('vi-VN') : 'Không rõ')}
-                    </div>
-                    <p className="text-2xs text-text-secondary mt-1">{exp.description}</p>
+              {groupWorkExperiencesByCompany(workExperiences).map((group) => (
+                <div
+                  key={group.companyKey}
+                  className="rounded-xl border border-border bg-surface-subtle/50 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+                    <div className="text-xs font-bold text-primary">{group.companyName}</div>
+                    <span className="text-3xs font-medium text-text-muted">
+                      {group.roles.length > 1 ? `${group.roles.length} vị trí · ` : ''}
+                      {group.totalDurationLabel}
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveExperience(idx)}
-                    className="text-text-muted hover:text-rose-600 transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+
+                  <div className={group.roles.length > 1 ? 'space-y-3 pl-4 border-l-2 border-primary/25' : 'space-y-2'}>
+                    {group.roles.map(({ item: exp, originalIndex, durationLabel }) => (
+                      <div
+                        key={exp.id || originalIndex}
+                        className={`relative flex items-start justify-between gap-2 rounded-lg p-2 -mx-2 transition-colors ${
+                          editingExperienceIndex === originalIndex ? 'bg-primary-soft/20 ring-1 ring-primary/40' : ''
+                        }`}
+                      >
+                        {group.roles.length > 1 && (
+                          <span className="absolute -left-[21px] top-3.5 h-2.5 w-2.5 rounded-full bg-primary border-2 border-surface" />
+                        )}
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="text-xs font-bold text-foreground">{exp.position}</div>
+                          <div className="text-3xs text-text-muted">
+                            {new Date(exp.startDate).toLocaleDateString('vi-VN')} -{' '}
+                            {exp.isCurrentRole
+                              ? 'Hiện tại'
+                              : exp.endDate
+                              ? new Date(exp.endDate).toLocaleDateString('vi-VN')
+                              : 'Không rõ'}{' '}
+                            · {durationLabel}
+                          </div>
+                          {exp.description && (
+                            <p className="text-2xs text-text-secondary mt-1">{exp.description}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openExperienceForm(exp, originalIndex)}
+                            title="Chỉnh sửa kinh nghiệm"
+                            aria-label="Chỉnh sửa kinh nghiệm"
+                            className="rounded-md p-1 text-text-muted hover:bg-surface hover:text-primary transition-colors cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExperience(originalIndex)}
+                            title="Xóa kinh nghiệm"
+                            aria-label="Xóa kinh nghiệm"
+                            className="rounded-md p-1 text-text-muted hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
           )}
 
           {editingExperience && (
-            <div className="rounded-xl border border-primary/40 bg-primary-soft/10 p-4 space-y-3">
-              <h4 className="text-xs font-bold text-foreground">Thêm Kinh Nghiệm Làm Việc</h4>
+            <div ref={experienceFormRef} className="rounded-xl border border-primary/40 bg-primary-soft/10 p-4 space-y-3">
+              <h4 className="text-xs font-bold text-foreground">
+                {editingExperienceIndex !== null ? 'Chỉnh Sửa Kinh Nghiệm Làm Việc' : 'Thêm Kinh Nghiệm Làm Việc'}
+              </h4>
+              {experienceFormError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-2xs font-medium text-rose-700">
+                  {experienceFormError}
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
                   type="text"
                   placeholder="Công ty / Tổ chức *"
                   value={editingExperience.companyName}
-                  onChange={(e) => setEditingExperience({ ...editingExperience, companyName: e.target.value })}
+                  onChange={(e) => {
+                    setEditingExperience({ ...editingExperience, companyName: e.target.value });
+                    if (experienceFormError) setExperienceFormError(null);
+                  }}
                   className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground"
                 />
                 <input
                   type="text"
                   placeholder="Vị trí / Chức danh *"
                   value={editingExperience.position}
-                  onChange={(e) => setEditingExperience({ ...editingExperience, position: e.target.value })}
+                  onChange={(e) => {
+                    setEditingExperience({ ...editingExperience, position: e.target.value });
+                    if (experienceFormError) setExperienceFormError(null);
+                  }}
                   className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground"
                 />
                 <div className="space-y-1">
@@ -737,17 +998,21 @@ export default function EditProfilePage() {
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditingExperience(null)}
-                  className="px-3 py-1 rounded-lg border border-border text-xs"
+                  onClick={() => {
+                    setEditingExperience(null);
+                    setEditingExperienceIndex(null);
+                    setExperienceFormError(null);
+                  }}
+                  className="px-3 py-1 rounded-lg border border-border text-xs hover:bg-surface-subtle cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveExperience}
-                  className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold"
+                  className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover cursor-pointer"
                 >
-                  Xác nhận thêm
+                  {editingExperienceIndex !== null ? 'Lưu thay đổi' : 'Xác nhận thêm'}
                 </button>
               </div>
             </div>
@@ -766,13 +1031,16 @@ export default function EditProfilePage() {
               <button
                 type="button"
                 onClick={() =>
-                  setEditingEducation({
-                    school: '',
-                    degree: '',
-                    fieldOfStudy: '',
-                    startYear: new Date().getFullYear() - 4,
-                    endYear: new Date().getFullYear()
-                  })
+                  openEducationForm(
+                    {
+                      school: '',
+                      degree: '',
+                      fieldOfStudy: '',
+                      startYear: new Date().getFullYear() - 4,
+                      endYear: new Date().getFullYear(),
+                    },
+                    null
+                  )
                 }
                 className="inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-border/60 border border-border cursor-pointer"
               >
@@ -783,33 +1051,87 @@ export default function EditProfilePage() {
             {educations.length === 0 ? (
               <p className="text-2xs text-text-muted italic">Chưa có thông tin học vấn.</p>
             ) : (
-              <div className="space-y-2">
-                {educations.map((edu, idx) => (
-                  <div key={idx} className="flex items-center justify-between rounded-lg border border-border p-2.5 text-xs">
-                    <div>
-                      <div className="font-bold text-foreground">{edu.school}</div>
-                      <div className="text-2xs text-text-secondary">{edu.degree} - {edu.fieldOfStudy}</div>
-                      <div className="text-3xs text-text-muted">{edu.startYear} - {edu.endYear || 'Hiện tại'}</div>
+              <div className="space-y-3">
+                {groupEducationsBySchool(educations).map((group) => (
+                  <div
+                    key={group.schoolKey}
+                    className="rounded-xl border border-border bg-surface-subtle/50 p-3 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-1.5">
+                      <div className="font-bold text-primary">{group.school}</div>
+                      {group.yearSpanLabel && (
+                        <span className="text-3xs font-medium text-text-muted">
+                          {group.programs.length > 1 ? `${group.programs.length} chương trình · ` : ''}
+                          {group.yearSpanLabel}
+                        </span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveEducation(idx)}
-                      className="text-text-muted hover:text-rose-600 transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+
+                    <div className={group.programs.length > 1 ? 'space-y-2.5 pl-4 border-l-2 border-primary/25' : 'space-y-1.5'}>
+                      {group.programs.map(({ item: edu, originalIndex }) => (
+                        <div
+                          key={edu.id || originalIndex}
+                          className={`relative flex items-start justify-between gap-2 rounded-lg p-1.5 -mx-1.5 transition-colors ${
+                            editingEducationIndex === originalIndex ? 'bg-primary-soft/20 ring-1 ring-primary/40' : ''
+                          }`}
+                        >
+                          {group.programs.length > 1 && (
+                            <span className="absolute -left-[21px] top-3 h-2.5 w-2.5 rounded-full bg-primary border-2 border-surface" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold text-foreground">
+                              {[edu.degree, edu.fieldOfStudy].filter(Boolean).join(' - ') || 'Chương trình học'}
+                            </div>
+                            <div className="text-3xs text-text-muted">
+                              {edu.startYear} - {edu.endYear || 'Hiện tại'}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEducationForm(edu, originalIndex)}
+                              title="Chỉnh sửa học vấn"
+                              aria-label="Chỉnh sửa học vấn"
+                              className="rounded-md p-1 text-text-muted hover:bg-surface hover:text-primary transition-colors cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEducation(originalIndex)}
+                              title="Xóa học vấn"
+                              aria-label="Xóa học vấn"
+                              className="rounded-md p-1 text-text-muted hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
             )}
 
             {editingEducation && (
-              <div className="rounded-xl border border-primary/40 bg-primary-soft/10 p-3 space-y-2 text-xs">
+              <div ref={educationFormRef} className="rounded-xl border border-primary/40 bg-primary-soft/10 p-3 space-y-2 text-xs">
+                <h4 className="text-xs font-bold text-foreground">
+                  {editingEducationIndex !== null ? 'Chỉnh Sửa Học Vấn' : 'Thêm Học Vấn Mới'}
+                </h4>
+                {educationFormError && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-2xs font-medium text-rose-700">
+                    {educationFormError}
+                  </div>
+                )}
                 <input
                   type="text"
                   placeholder="Trường đại học / học viện *"
                   value={editingEducation.school}
-                  onChange={(e) => setEditingEducation({ ...editingEducation, school: e.target.value })}
+                  onChange={(e) => {
+                    setEditingEducation({ ...editingEducation, school: e.target.value });
+                    if (educationFormError) setEducationFormError(null);
+                  }}
                   className="w-full rounded border border-border bg-surface px-2.5 py-1 text-xs"
                 />
                 <input
@@ -830,21 +1152,47 @@ export default function EditProfilePage() {
                   <input
                     type="number"
                     placeholder="Năm bắt đầu"
-                    value={editingEducation.startYear}
-                    onChange={(e) => setEditingEducation({ ...editingEducation, startYear: parseInt(e.target.value) })}
+                    value={editingEducation.startYear || ''}
+                    onChange={(e) =>
+                      setEditingEducation({
+                        ...editingEducation,
+                        startYear: e.target.value ? parseInt(e.target.value, 10) : 0,
+                      })
+                    }
                     className="w-1/2 rounded border border-border bg-surface px-2.5 py-1 text-xs"
                   />
                   <input
                     type="number"
-                    placeholder="Năm kết thúc"
+                    placeholder="Năm kết thúc (để trống nếu đang học)"
                     value={editingEducation.endYear || ''}
-                    onChange={(e) => setEditingEducation({ ...editingEducation, endYear: parseInt(e.target.value) })}
+                    onChange={(e) =>
+                      setEditingEducation({
+                        ...editingEducation,
+                        endYear: e.target.value ? parseInt(e.target.value, 10) : undefined,
+                      })
+                    }
                     className="w-1/2 rounded border border-border bg-surface px-2.5 py-1 text-xs"
                   />
                 </div>
                 <div className="flex justify-end gap-1.5 pt-1">
-                  <button type="button" onClick={() => setEditingEducation(null)} className="px-2.5 py-1 rounded border">Hủy</button>
-                  <button type="button" onClick={handleSaveEducation} className="px-2.5 py-1 rounded bg-primary text-white font-semibold">Lưu</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingEducation(null);
+                      setEditingEducationIndex(null);
+                      setEducationFormError(null);
+                    }}
+                    className="px-2.5 py-1 rounded border border-border hover:bg-surface-subtle cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveEducation}
+                    className="px-2.5 py-1 rounded bg-primary text-white font-semibold hover:bg-primary-hover cursor-pointer"
+                  >
+                    {editingEducationIndex !== null ? 'Lưu thay đổi' : 'Lưu'}
+                  </button>
                 </div>
               </div>
             )}
@@ -860,12 +1208,15 @@ export default function EditProfilePage() {
               <button
                 type="button"
                 onClick={() =>
-                  setEditingCert({
-                    name: '',
-                    issuer: '',
-                    credentialId: '',
-                    credentialUrl: ''
-                  })
+                  openCertForm(
+                    {
+                      name: '',
+                      issuer: '',
+                      credentialId: '',
+                      credentialUrl: '',
+                    },
+                    null
+                  )
                 }
                 className="inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-border/60 border border-border cursor-pointer"
               >
@@ -878,8 +1229,13 @@ export default function EditProfilePage() {
             ) : (
               <div className="space-y-2">
                 {certifications.map((cert, idx) => (
-                  <div key={idx} className="flex items-center justify-between rounded-lg border border-border p-2.5 text-xs">
-                    <div>
+                  <div
+                    key={cert.id || idx}
+                    className={`flex items-start justify-between gap-2 rounded-lg border p-2.5 text-xs transition-colors ${
+                      editingCertIndex === idx ? 'border-primary bg-primary-soft/15' : 'border-border'
+                    }`}
+                  >
+                    <div className="min-w-0">
                       <div className="font-bold text-foreground">{cert.name}</div>
                       <div className="text-2xs text-text-secondary">{cert.issuer}</div>
                       {cert.credentialUrl && (
@@ -888,25 +1244,49 @@ export default function EditProfilePage() {
                         </a>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveCert(idx)}
-                      className="text-text-muted hover:text-rose-600 transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openCertForm(cert, idx)}
+                        title="Chỉnh sửa chứng chỉ"
+                        aria-label="Chỉnh sửa chứng chỉ"
+                        className="rounded-md p-1 text-text-muted hover:bg-surface-subtle hover:text-primary transition-colors cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCert(idx)}
+                        title="Xóa chứng chỉ"
+                        aria-label="Xóa chứng chỉ"
+                        className="rounded-md p-1 text-text-muted hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
 
             {editingCert && (
-              <div className="rounded-xl border border-primary/40 bg-primary-soft/10 p-3 space-y-2 text-xs">
+              <div ref={certFormRef} className="rounded-xl border border-primary/40 bg-primary-soft/10 p-3 space-y-2 text-xs">
+                <h4 className="text-xs font-bold text-foreground">
+                  {editingCertIndex !== null ? 'Chỉnh Sửa Chứng Chỉ' : 'Thêm Chứng Chỉ Mới'}
+                </h4>
+                {certFormError && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-2xs font-medium text-rose-700">
+                    {certFormError}
+                  </div>
+                )}
                 <input
                   type="text"
                   placeholder="Tên chứng chỉ (VD: AWS Certified Solutions Architect) *"
                   value={editingCert.name}
-                  onChange={(e) => setEditingCert({ ...editingCert, name: e.target.value })}
+                  onChange={(e) => {
+                    setEditingCert({ ...editingCert, name: e.target.value });
+                    if (certFormError) setCertFormError(null);
+                  }}
                   className="w-full rounded border border-border bg-surface px-2.5 py-1 text-xs"
                 />
                 <input
@@ -924,8 +1304,24 @@ export default function EditProfilePage() {
                   className="w-full rounded border border-border bg-surface px-2.5 py-1 text-xs"
                 />
                 <div className="flex justify-end gap-1.5 pt-1">
-                  <button type="button" onClick={() => setEditingCert(null)} className="px-2.5 py-1 rounded border">Hủy</button>
-                  <button type="button" onClick={handleSaveCert} className="px-2.5 py-1 rounded bg-primary text-white font-semibold">Lưu</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCert(null);
+                      setEditingCertIndex(null);
+                      setCertFormError(null);
+                    }}
+                    className="px-2.5 py-1 rounded border border-border hover:bg-surface-subtle cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveCert}
+                    className="px-2.5 py-1 rounded bg-primary text-white font-semibold hover:bg-primary-hover cursor-pointer"
+                  >
+                    {editingCertIndex !== null ? 'Lưu thay đổi' : 'Lưu'}
+                  </button>
                 </div>
               </div>
             )}

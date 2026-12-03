@@ -8,6 +8,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { AuthProvider } from '@/lib/auth/AuthContext';
 import { PublicSettingsProvider, usePublicSettings } from '@/lib/PublicSettingsContext';
+import { ToastProvider } from '@/components/ui/ToastProvider';
 import { apiClient } from '@/lib/api/client';
 
 function AppShell({ Component, pageProps }: AppProps) {
@@ -138,7 +139,9 @@ function AppShell({ Component, pageProps }: AppProps) {
 export default function App(props: AppProps) {
   return (
     <PublicSettingsProvider>
-      <AppShell {...props} />
+      <ToastProvider>
+        <AppShell {...props} />
+      </ToastProvider>
     </PublicSettingsProvider>
   );
 }

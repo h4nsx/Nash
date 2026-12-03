@@ -54,6 +54,7 @@ public class ContractDto
     public string ClientName { get; set; } = string.Empty;
     public Guid FreelancerId { get; set; }
     public string FreelancerName { get; set; } = string.Empty;
+    public bool FreelancerHasBankAccount { get; set; }
     public decimal AgreedBudget { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
@@ -75,6 +76,8 @@ public class MilestoneDto
     public MilestoneStatus Status { get; set; }
     public string SubmissionNotes { get; set; } = string.Empty;
     public string FeedbackNotes { get; set; } = string.Empty;
+    public string? LatestPaymentStatus { get; set; }
+    public string? LatestPaymentTransactionCode { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

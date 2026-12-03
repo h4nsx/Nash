@@ -194,14 +194,28 @@ export function Topbar({ onToggleMobileMenu }: TopbarProps) {
                     Không có thông báo mới nào
                   </div>
                 ) : (
-                  notifications.map((n) => (
+                  notifications.map((n) => {
+                    const targetHref =
+                      n.type === 1 || n.type === 3 || n.title?.includes('ngân hàng')
+                        ? n.title?.includes('ngân hàng')
+                          ? '/dashboard/settings'
+                          : '/dashboard/work'
+                        : '/dashboard/matches';
+                    return (
                     <div
                       key={n.id}
                       className={`p-3.5 transition-colors flex items-start gap-3 hover:bg-surface-subtle ${
                         n.isRead ? 'bg-surface' : 'bg-primary-soft/30'
                       }`}
                     >
-                      <div className="flex-1 space-y-1">
+                      <Link
+                        href={targetHref}
+                        onClick={() => {
+                          if (!n.isRead) markAsRead(n.id);
+                          setIsOpen(false);
+                        }}
+                        className="flex-1 space-y-1"
+                      >
                         {n.title && (
                           <div className="text-xs font-bold text-foreground">{n.title}</div>
                         )}
@@ -211,7 +225,7 @@ export function Topbar({ onToggleMobileMenu }: TopbarProps) {
                         <span className="text-2xs text-text-muted block">
                           {formatNotificationDate(n.createdAt)}
                         </span>
-                      </div>
+                      </Link>
                       {!n.isRead && (
                         <button
                           onClick={() => markAsRead(n.id)}
@@ -222,7 +236,8 @@ export function Topbar({ onToggleMobileMenu }: TopbarProps) {
                         </button>
                       )}
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 

@@ -195,6 +195,57 @@ public class ClientWorkflowControllerTests
         result.Result.Should().BeOfType<BadRequestObjectResult>();
     }
 
+    [Fact]
+    public async Task ProjectsController_PublishProject_ReturnsBadRequestWhenMissingMandatorySkillOrBudget()
+    {
+        var controller = new ProjectsController(new StubProjectService
+        {
+            PublishResult = (false, new[] { "Dự án phải có ít nhất một kỹ năng bắt buộc (Bắt buộc) trước khi xuất bản để tìm ứng viên chính xác." })
+        });
+        SetUserClaims(controller, Guid.NewGuid(), "Client");
+
+        var result = await controller.PublishProject(Guid.NewGuid());
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task WorkController_GetContracts_IncludesBankReadinessAndLatestPaymentStatus()
+    {
+        var contractId = Guid.NewGuid();
+        var milestoneId = Guid.NewGuid();
+        var stubWork = new StubWorkService
+        {
+            ContractsResult = new List<ContractDto>
+            {
+                new()
+                {
+                    Id = contractId,
+                    FreelancerHasBankAccount = true,
+                    Milestones = new List<MilestoneDto>
+                    {
+                        new()
+                        {
+                            Id = milestoneId,
+                            ContractId = contractId,
+                            Status = MilestoneStatus.Submitted,
+                            LatestPaymentStatus = "PendingVerification",
+                            LatestPaymentTransactionCode = "NASH-ABC12345"
+                        }
+                    }
+                }
+            }
+        };
+        var controller = new WorkController(stubWork);
+        SetUserClaims(controller, Guid.NewGuid(), "Freelancer");
+
+        var result = await controller.GetMyContracts();
+        var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+        var payload = ok.Value.Should().BeOfType<ApiResponse<List<ContractDto>>>().Subject;
+        payload.Data.Should().ContainSingle();
+        payload.Data![0].FreelancerHasBankAccount.Should().BeTrue();
+        payload.Data![0].Milestones[0].LatestPaymentStatus.Should().Be("PendingVerification");
+    }
+
     private sealed class StubIdentityService : IIdentityService
     {
         public (bool Success, string[] Errors) ChangePasswordResult { get; set; } = (true, Array.Empty<string>());
@@ -218,6 +269,7 @@ public class ClientWorkflowControllerTests
     private sealed class StubProjectService : IProjectService
     {
         public (bool Success, string[] Errors) CloseResult { get; set; } = (true, Array.Empty<string>());
+        public (bool Success, string[] Errors) PublishResult { get; set; } = (true, Array.Empty<string>());
 
         public Task<(bool Success, Guid ProjectId, string[] Errors)> CreateProjectAsync(CreateProjectDto request, string clientId)
             => Task.FromResult((true, Guid.NewGuid(), Array.Empty<string>()));
@@ -232,7 +284,7 @@ public class ClientWorkflowControllerTests
             => Task.FromResult((true, Array.Empty<string>()));
 
         public Task<(bool Success, string[] Errors)> PublishProjectAsync(Guid projectId, string clientId)
-            => Task.FromResult((true, Array.Empty<string>()));
+            => Task.FromResult(PublishResult);
 
         public Task<(bool Success, string[] Errors)> CloseProjectAsync(Guid projectId, string clientId)
             => Task.FromResult(CloseResult);
@@ -307,6 +359,7 @@ public class ClientWorkflowControllerTests
 
     private sealed class StubWorkService : IWorkService
     {
+        public List<ContractDto> ContractsResult { get; set; } = new();
         public Task<(bool Success, Guid MilestoneId, string[] Errors)> CreateMilestoneAsync(Guid contractId, CreateMilestoneDto request, string clientId) => Task.FromResult((true, Guid.NewGuid(), Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> UpdateMilestoneAsync(Guid milestoneId, UpdateMilestoneDto request, string clientId) => Task.FromResult((true, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> DeleteMilestoneAsync(Guid milestoneId, string clientId) => Task.FromResult((true, Array.Empty<string>()));
@@ -317,7 +370,7 @@ public class ClientWorkflowControllerTests
         public Task<(bool Success, string[] Errors)> CancelContractAsync(Guid contractId, string reason, string userId) => Task.FromResult((true, Array.Empty<string>()));
         public Task<(bool Success, string[] Errors)> SubmitReviewAsync(Guid contractId, ReviewDto request, string reviewerId) => Task.FromResult((true, Array.Empty<string>()));
         public Task<PagedItems<AdminContractSummaryDto>> GetAdminContractsAsync(string? status = null, string? search = null, int page = 1, int pageSize = 100) => Task.FromResult(new PagedItems<AdminContractSummaryDto>(new List<AdminContractSummaryDto>(), 0, page, pageSize));
-        public Task<List<ContractDto>> GetUserContractsAsync(string userId, string? role = null) => Task.FromResult(new List<ContractDto>());
+        public Task<List<ContractDto>> GetUserContractsAsync(string userId, string? role = null) => Task.FromResult(ContractsResult);
         public Task<ContractDto?> GetContractByIdAsync(Guid contractId, string userId) => Task.FromResult<ContractDto?>(null);
         public Task<List<MilestoneDto>> GetContractMilestonesAsync(Guid contractId, string userId) => Task.FromResult(new List<MilestoneDto>());
         public Task<List<NotificationDto>> GetUserNotificationsAsync(string userId) => Task.FromResult(new List<NotificationDto>());

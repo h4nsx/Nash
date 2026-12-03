@@ -63,6 +63,10 @@ export default function ProjectsExplorePage() {
 
   // Project details modal
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [freelancerMeta, setFreelancerMeta] = useState<{
+    isAvailable: boolean;
+    yearsOfExperience?: number | null;
+  } | null>(null);
 
   useEffect(() => {
     if (router.isReady && typeof router.query.q === 'string') {
@@ -88,11 +92,12 @@ export default function ProjectsExplorePage() {
       setLoading(true);
       setError(null);
 
-      const [projRes, skillsRes] = await Promise.allSettled([
+      const [projRes, skillsRes, profileRes] = await Promise.allSettled([
         apiClient<Project[]>('/projects', {
           headers: { 'Cache-Control': 'no-cache' },
         }),
         apiClient<VerifiedSkill[]>('/skills/me/verified'),
+        apiClient<{ isAvailable: boolean; yearsOfExperience?: number | null }>('/users/me/profile'),
       ]);
 
       if (projRes.status === 'fulfilled' && projRes.value.success && projRes.value.data) {
@@ -100,6 +105,9 @@ export default function ProjectsExplorePage() {
       }
       if (skillsRes.status === 'fulfilled' && skillsRes.value.success && skillsRes.value.data) {
         setVerifiedSkills(skillsRes.value.data);
+      }
+      if (profileRes.status === 'fulfilled' && profileRes.value.success && profileRes.value.data) {
+        setFreelancerMeta(profileRes.value.data);
       }
     } catch (err: unknown) {
       if (err instanceof ApiException) {
@@ -160,13 +168,27 @@ export default function ProjectsExplorePage() {
     }
   };
 
-  // Check matching eligibility
+  // Check matching eligibility (skills + years of experience + availability)
   const isFreelancerEligible = (project: Project) => {
+    if (freelancerMeta && !freelancerMeta.isAvailable) return false;
     const mandatoryReqs = project.skillRequirements.filter((r) => r.isMandatory);
     if (mandatoryReqs.length === 0) return true;
-    return mandatoryReqs.every((req) =>
-      verifiedSkills.some((vs) => vs.skillName.toLowerCase() === req.skillName.toLowerCase())
-    );
+    return mandatoryReqs.every((req) => {
+      const hasSkill = verifiedSkills.some(
+        (vs) => vs.skillName.toLowerCase() === req.skillName.toLowerCase()
+      );
+      if (!hasSkill) return false;
+      if (req.minimumExperienceYears && req.minimumExperienceYears > 0) {
+        if (
+          freelancerMeta == null ||
+          freelancerMeta.yearsOfExperience == null ||
+          freelancerMeta.yearsOfExperience < req.minimumExperienceYears
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
   };
 
   // Unique skills in list

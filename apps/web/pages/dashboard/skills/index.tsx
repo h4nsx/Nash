@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
@@ -63,6 +63,7 @@ export default function SkillsTestingPage() {
   const [testError, setTestError] = useState<string | null>(null);
   const [confirmCancelTest, setConfirmCancelTest] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  const autoSubmittedRef = useRef<string | null>(null);
 
   const fetchData = async () => {
     try {
@@ -96,20 +97,21 @@ export default function SkillsTestingPage() {
 
   // Timer countdown for active test attempt
   useEffect(() => {
-    if (!activeAttempt || timeLeft <= 0 || testResult) return;
+    if (!activeAttempt || testResult) return;
 
     const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleSubmitTest();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(interval);
+  }, [activeAttempt, testResult]);
+
+  useEffect(() => {
+    if (!activeAttempt || testResult || timeLeft > 0) return;
+    if (autoSubmittedRef.current === activeAttempt.attemptId) return;
+    autoSubmittedRef.current = activeAttempt.attemptId;
+    handleSubmitTest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeAttempt, timeLeft, testResult]);
 
   const handleStartTest = async (skillId: string) => {
@@ -138,11 +140,15 @@ export default function SkillsTestingPage() {
         setConfirmCancelTest(false);
       } else {
         setError(res.message || 'Không thể bắt đầu bài kiểm tra.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err: unknown) {
       if (err instanceof ApiException) {
         setError(err.error.message || 'Không thể bắt đầu bài thi lúc này.');
+      } else {
+        setError('Không thể kết nối máy chủ để bắt đầu bài thi.');
       }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSubmittingTest(false);
     }
@@ -312,6 +318,7 @@ export default function SkillsTestingPage() {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {skills.map((skill) => {
                 const verified = isSkillVerified(skill.name);
+                const hasActiveTest = skill.timeLimitMinutes != null;
                 return (
                   <div
                     key={skill.id}
@@ -324,9 +331,13 @@ export default function SkillsTestingPage() {
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-3xs font-bold text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="h-3 w-3" /> Đã Đạt
                           </span>
+                        ) : hasActiveTest ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-2 py-0.5 text-3xs font-medium text-text-muted border border-border">
+                            <Clock className="h-3 w-3" /> {skill.timeLimitMinutes} phút
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-2 py-0.5 text-3xs font-medium text-text-muted border border-border">
-                            <Clock className="h-3 w-3" /> {skill.timeLimitMinutes ?? 15} phút
+                            Chưa mở đề thi
                           </span>
                         )}
                       </div>
@@ -336,19 +347,27 @@ export default function SkillsTestingPage() {
                     </div>
 
                     <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                      <span className="text-2xs text-text-muted">Điểm đạt: {skill.passingScore ?? 80}% trở lên</span>
-                      <button
-                        onClick={() => handleStartTest(skill.id)}
-                        disabled={submittingTest}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                          verified
-                            ? 'bg-surface-subtle text-foreground hover:bg-border/60'
-                            : 'bg-primary text-white hover:bg-primary-hover shadow-xs'
-                        }`}
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        {verified ? 'Thi lại nâng điểm' : 'Bắt đầu làm bài'}
-                      </button>
+                      <span className="text-2xs text-text-muted">
+                        {hasActiveTest ? `Điểm đạt: ${skill.passingScore ?? 80}% trở lên` : 'Đề thi đang được cập nhật'}
+                      </span>
+                      {hasActiveTest ? (
+                        <button
+                          onClick={() => handleStartTest(skill.id)}
+                          disabled={submittingTest}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            verified
+                              ? 'bg-surface-subtle text-foreground hover:bg-border/60'
+                              : 'bg-primary text-white hover:bg-primary-hover shadow-xs'
+                          }`}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          {verified ? 'Thi lại nâng điểm' : 'Bắt đầu làm bài'}
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-subtle text-xs font-medium text-text-muted">
+                          Sắp mở bài thi
+                        </span>
+                      )}
                     </div>
                   </div>
                 );

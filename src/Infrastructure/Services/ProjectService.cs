@@ -77,10 +77,10 @@ public class ProjectService : IProjectService
             Category = request.Category ?? string.Empty,
             SubCategory = request.SubCategory ?? string.Empty,
             PricingType = request.PricingType,
-            BudgetMin = request.BudgetMin,
-            BudgetMax = request.BudgetMax,
-            HourlyRateMin = request.HourlyRateMin,
-            HourlyRateMax = request.HourlyRateMax,
+            BudgetMin = request.PricingType == PricingType.FixedPrice ? request.BudgetMin : null,
+            BudgetMax = request.PricingType == PricingType.FixedPrice ? request.BudgetMax : null,
+            HourlyRateMin = request.PricingType == PricingType.Hourly ? request.HourlyRateMin : null,
+            HourlyRateMax = request.PricingType == PricingType.Hourly ? request.HourlyRateMax : null,
             Scope = request.Scope,
             ExperienceLevel = request.ExperienceLevel,
             LocationPreference = string.IsNullOrWhiteSpace(request.LocationPreference) ? "Worldwide" : request.LocationPreference,
@@ -166,10 +166,10 @@ public class ProjectService : IProjectService
         project.Category = request.Category ?? string.Empty;
         project.SubCategory = request.SubCategory ?? string.Empty;
         project.PricingType = request.PricingType;
-        project.BudgetMin = request.BudgetMin;
-        project.BudgetMax = request.BudgetMax;
-        project.HourlyRateMin = request.HourlyRateMin;
-        project.HourlyRateMax = request.HourlyRateMax;
+        project.BudgetMin = request.PricingType == PricingType.FixedPrice ? request.BudgetMin : null;
+        project.BudgetMax = request.PricingType == PricingType.FixedPrice ? request.BudgetMax : null;
+        project.HourlyRateMin = request.PricingType == PricingType.Hourly ? request.HourlyRateMin : null;
+        project.HourlyRateMax = request.PricingType == PricingType.Hourly ? request.HourlyRateMax : null;
         project.Scope = request.Scope;
         project.ExperienceLevel = request.ExperienceLevel;
         project.LocationPreference = string.IsNullOrWhiteSpace(request.LocationPreference) ? "Worldwide" : request.LocationPreference;
@@ -284,6 +284,21 @@ public class ProjectService : IProjectService
             return (false, new[] { "Dự án phải có ít nhất một yêu cầu kỹ năng trước khi xuất bản." });
         }
 
+        if (!project.SkillRequirements.Any(r => r.IsMandatory))
+        {
+            return (false, new[] { "Dự án phải có ít nhất một kỹ năng bắt buộc (Bắt buộc) trước khi xuất bản để tìm ứng viên chính xác." });
+        }
+
+        if (project.PricingType == PricingType.FixedPrice && (!project.BudgetMax.HasValue || project.BudgetMax.Value <= 0))
+        {
+            return (false, new[] { "Vui lòng nhập ngân sách tối đa lớn hơn 0 VND trước khi xuất bản dự án." });
+        }
+
+        if (project.PricingType == PricingType.Hourly && (!project.HourlyRateMax.HasValue || project.HourlyRateMax.Value <= 0))
+        {
+            return (false, new[] { "Vui lòng nhập mức thù lao giờ tối đa lớn hơn 0 VND/giờ trước khi xuất bản dự án." });
+        }
+
         project.Status = ProjectStatus.Published;
         project.UpdatedAt = DateTime.UtcNow;
 
@@ -308,7 +323,7 @@ public class ProjectService : IProjectService
         }
 
         var hasActiveContract = await _context.Contracts.AnyAsync(c => c.ProjectId == projectId && c.Status == ContractStatus.Active);
-        if (hasActiveContract || project.Status == ProjectStatus.InProgress)
+        if (hasActiveContract)
         {
             return (false, new[] { "Không thể đóng dự án khi đang có hợp đồng hoạt động. Vui lòng hoàn tất hoặc hủy hợp đồng trước." });
         }

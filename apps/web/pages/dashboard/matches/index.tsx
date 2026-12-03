@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { sanitizeHtml, escapeHtml } from '@/lib/sanitize';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
@@ -65,6 +66,7 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [bannerShowContractLink, setBannerShowContractLink] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [selectedInvitation, setSelectedInvitation] = useState<Invitation | null>(null);
   const [invitationsPage, setInvitationsPage] = useState(1);
@@ -150,6 +152,7 @@ export default function MatchesPage() {
 
       const res = await apiClient(`/handshake/invitations/${id}/${action}`, fetchOptions);
       if (res.success) {
+        setBannerShowContractLink(action === 'accept');
         setActionBanner(
           action === 'accept'
             ? 'Đã chốt điều khoản và kích hoạt hợp đồng thành công! Bạn có thể theo dõi tiến độ tại mục Hợp đồng.'
@@ -200,8 +203,8 @@ export default function MatchesPage() {
       return;
     }
 
-    if (new Date(counterEndDate) <= new Date(counterStartDate)) {
-      setCounterError('Ngày kết thúc phải sau ngày bắt đầu.');
+    if (new Date(counterEndDate) < new Date(counterStartDate)) {
+      setCounterError('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.');
       return;
     }
 
@@ -210,9 +213,30 @@ export default function MatchesPage() {
       setCounterError(null);
 
       const latestDraft = getLatestDraft(selectedInvitation);
-      const updatedHtml = counterNotes.trim()
-        ? `${latestDraft?.contractContentHtml || ''}<br/><p><strong>Ghi chú thương lượng:</strong> ${escapeHtml(counterNotes.trim()).replace(/\n/g, '<br/>')}</p>`
-        : latestDraft?.contractContentHtml || '<p>Đề xuất thỏa thuận phiên bản mới.</p>';
+      const nextVersion = (latestDraft?.versionNumber || 1) + 1;
+      let baseHtml = latestDraft?.contractContentHtml || '<p>Đề xuất thỏa thuận phiên bản mới.</p>';
+      if (latestDraft) {
+        const oldBudgetFormatted = formatCurrency(latestDraft.proposedBudget);
+        const newBudgetFormatted = formatCurrency(budgetNum);
+        const oldStartFormatted = formatDate(latestDraft.proposedStartDate);
+        const newStartFormatted = formatDate(counterStartDate);
+        const oldEndFormatted = formatDate(latestDraft.proposedEndDate);
+        const newEndFormatted = formatDate(counterEndDate);
+        if (oldBudgetFormatted) {
+          baseHtml = baseHtml.replaceAll(escapeHtml(oldBudgetFormatted), escapeHtml(newBudgetFormatted));
+          baseHtml = baseHtml.replaceAll(oldBudgetFormatted, escapeHtml(newBudgetFormatted));
+        }
+        if (oldStartFormatted && newStartFormatted) {
+          baseHtml = baseHtml.replaceAll(escapeHtml(oldStartFormatted), escapeHtml(newStartFormatted));
+        }
+        if (oldEndFormatted && newEndFormatted) {
+          baseHtml = baseHtml.replaceAll(escapeHtml(oldEndFormatted), escapeHtml(newEndFormatted));
+        }
+      }
+      const noteBlock = counterNotes.trim()
+        ? ` — Ghi chú: ${escapeHtml(counterNotes.trim()).replace(/\n/g, '<br/>')}`
+        : '';
+      const updatedHtml = `${baseHtml}<p><strong>[Cập nhật bản thảo v${nextVersion}]:</strong> Ngân sách ${escapeHtml(formatCurrency(budgetNum))} (${escapeHtml(formatDate(counterStartDate))} – ${escapeHtml(formatDate(counterEndDate))})${noteBlock}</p>`;
 
       const payload = {
         proposedBudget: budgetNum,
@@ -229,6 +253,7 @@ export default function MatchesPage() {
 
       if (res.success) {
         setIsCounterModalOpen(false);
+        setBannerShowContractLink(false);
         setActionBanner('Đã gửi đề xuất thương lượng phiên bản mới thành công.');
         await fetchInvitations();
       }
@@ -280,10 +305,21 @@ export default function MatchesPage() {
             ?.toLowerCase()
             .includes(`${user.firstName} ${user.lastName}`.trim().toLowerCase()))
   );
+  const isInvitationExpired = Boolean(
+    selectedInvitation?.expiresAt && new Date(selectedInvitation.expiresAt) <= new Date()
+  );
   const isActionable =
     selectedInvitation &&
+    !isInvitationExpired &&
     (selectedInvitation.status === 1 || selectedInvitation.status === 2 || selectedInvitation.status === 4) &&
     !isCreatedByMe;
+
+  useEffect(() => {
+    if (!selectedInvitation || isClient) return;
+    if (selectedInvitation.status === 1) {
+      apiClient(`/handshake/invitations/${selectedInvitation.id}`).catch(() => {});
+    }
+  }, [selectedInvitation, isClient]);
 
   const getInvitationStatusMeta = (status: number) => {
     if (status === 1 && isClient) {
@@ -347,9 +383,11 @@ export default function MatchesPage() {
               <span>{actionBanner}</span>
             </div>
             <div className="flex items-center gap-3">
-              <Link href="/dashboard/work" className="text-primary underline hover:text-primary-hover">
-                Xem hợp đồng →
-              </Link>
+              {bannerShowContractLink && (
+                <Link href="/dashboard/work" className="text-primary underline hover:text-primary-hover">
+                  Xem hợp đồng →
+                </Link>
+              )}
               <button onClick={() => setActionBanner(null)} className="text-emerald-700 hover:text-emerald-900 cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
@@ -467,7 +505,15 @@ export default function MatchesPage() {
                     </div>
 
                     {/* Action Buttons */}
-                    {isActionable && (
+                    {selectedInvitation.status === 3 ? (
+                      <Link
+                        href="/dashboard/work"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors shrink-0"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Đi tới Hợp đồng &amp; Mốc nghiệm thu →
+                      </Link>
+                    ) : isActionable ? (
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           onClick={() => setIsDeclineModalOpen(true)}
@@ -494,7 +540,7 @@ export default function MatchesPage() {
                           Chấp nhận & Ký hợp đồng
                         </button>
                       </div>
-                    )}
+                    ) : null}
                   </div>
 
                   {isCreatedByMe && selectedInvitation.status === 4 && (
@@ -605,6 +651,9 @@ export default function MatchesPage() {
                           <div>
                             <span className="font-bold text-foreground">Bản thảo v{draft.versionNumber}</span>
                             <span className="text-text-muted ml-2">bởi {draft.createdByName}</span>
+                            <div className="text-2xs text-text-muted mt-0.5">
+                              Thời gian thực hiện: {formatDate(draft.proposedStartDate)} – {formatDate(draft.proposedEndDate)}
+                            </div>
                           </div>
                           <div className="flex items-center gap-4">
                             <span className="font-bold text-foreground font-mono">
@@ -680,19 +729,15 @@ export default function MatchesPage() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Ngân sách đề xuất (VND)
-                </label>
-                <input
-                  type="number"
-                  value={counterBudget}
-                  onChange={(e) => setCounterBudget(e.target.value)}
-                  placeholder="Ví dụ: 30000000"
-                  className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary font-mono"
-                  required
-                />
-              </div>
+              <CurrencyInput
+                label="Ngân sách đề xuất (VND)"
+                required
+                value={counterBudget}
+                onChange={setCounterBudget}
+                placeholder="Ví dụ: 30.000.000"
+                suffix="₫"
+                wordUnit="đồng"
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -713,6 +758,7 @@ export default function MatchesPage() {
                   </label>
                   <input
                     type="date"
+                    min={counterStartDate || undefined}
                     value={counterEndDate}
                     onChange={(e) => setCounterEndDate(e.target.value)}
                     className="w-full rounded-lg border border-border bg-surface p-2 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -772,11 +818,16 @@ export default function MatchesPage() {
               </button>
             </div>
 
-            <div className="rounded-xl border border-border bg-surface-subtle p-4 space-y-2 text-xs">
-              <div className="text-2xs font-bold text-text-muted uppercase">Dự án áp dụng</div>
+            <div className="rounded-xl border border-border bg-surface-subtle p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-2xs font-bold text-text-muted uppercase">Dự án áp dụng</span>
+                <span className="rounded bg-brand-50 border border-brand-200 px-2 py-0.5 text-3xs font-bold text-primary">
+                  Bản thảo v{getLatestDraft(selectedInvitation)?.versionNumber || 1}
+                </span>
+              </div>
               <div className="font-bold text-foreground text-sm">{selectedInvitation.projectTitle}</div>
-              
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/60">
+
+              <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-border/60">
                 <div>
                   <span className="text-3xs text-text-muted block">Ngân sách chốt</span>
                   <span className="font-bold text-foreground font-mono text-xs">
@@ -784,14 +835,31 @@ export default function MatchesPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-3xs text-text-muted block">Thời hạn hoàn thành</span>
+                  <span className="text-3xs text-text-muted block">Ngày bắt đầu</span>
+                  <span className="font-bold text-foreground text-xs">
+                    {formatDate(getLatestDraft(selectedInvitation)?.proposedStartDate || '')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-3xs text-text-muted block">Ngày hoàn thành</span>
                   <span className="font-bold text-foreground text-xs">
                     {formatDate(getLatestDraft(selectedInvitation)?.proposedEndDate || '')}
                   </span>
                 </div>
               </div>
 
-              <div className="pt-2 text-3xs text-text-secondary">
+              {getLatestDraft(selectedInvitation)?.contractContentHtml && (
+                <div className="max-h-36 overflow-y-auto rounded-lg border border-border bg-surface p-2.5 text-2xs text-text-secondary">
+                  <div
+                    className="prose prose-xs max-w-none"
+                    dangerouslySetInnerHTML={{
+                      __html: sanitizeHtml(getLatestDraft(selectedInvitation)?.contractContentHtml || ''),
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="pt-1 text-3xs text-text-secondary">
                 • Hệ thống sẽ tự động kích hoạt hợp đồng chính thức và khởi tạo cột mốc triển khai đầu tiên.<br />
                 • Các lời mời khác liên quan đến dự án này sẽ tự động đóng.
               </div>

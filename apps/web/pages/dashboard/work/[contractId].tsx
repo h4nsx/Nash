@@ -228,10 +228,14 @@ export default function ContractDetailPage() {
                           <td className="p-2.5 text-center whitespace-nowrap">
                             {m.status === 4 ? (
                               <span className="text-emerald-700 font-semibold text-2xs">Đã nghiệm thu</span>
+                            ) : m.status === 3 ? (
+                              <span className="text-rose-700 font-semibold text-2xs">Yêu cầu chỉnh sửa</span>
                             ) : m.status === 2 ? (
                               <span className="text-amber-700 font-semibold text-2xs">Chờ duyệt</span>
+                            ) : m.status === 0 ? (
+                              <span className="text-text-muted text-2xs">Chờ triển khai</span>
                             ) : (
-                              <span className="text-text-muted text-2xs">Đang triển khai</span>
+                              <span className="text-primary font-medium text-2xs">Đang triển khai</span>
                             )}
                           </td>
                         </tr>

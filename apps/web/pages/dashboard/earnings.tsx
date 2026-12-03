@@ -292,8 +292,16 @@ export default function FreelancerEarningsPage() {
                     <td className="p-3.5 font-medium text-foreground whitespace-nowrap">
                       {tx.counterpartyName || 'Khách hàng'}
                     </td>
-                    <td className="p-3.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
-                      +{formatVnd(tx.amount)}
+                    <td
+                      className={`p-3.5 text-right font-mono font-bold whitespace-nowrap ${
+                        tx.status === 'Completed'
+                          ? 'text-emerald-700'
+                          : tx.status === 'PendingVerification'
+                          ? 'text-blue-700'
+                          : 'text-text-muted'
+                      }`}
+                    >
+                      {tx.status === 'Completed' ? `+${formatVnd(tx.amount)}` : formatVnd(tx.amount)}
                     </td>
                     <td className="p-3.5 whitespace-nowrap">
                       {tx.status === 'Completed' ? (
@@ -335,13 +343,17 @@ export default function FreelancerEarningsPage() {
                             </button>
                           </>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => setReceiptTx(tx)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
-                        >
-                          <Printer className="h-3 w-3" /> Xem biên nhận
-                        </button>
+                        {tx.status === 'Completed' ? (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptTx(tx)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-2xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
+                          >
+                            <Printer className="h-3 w-3" /> Xem biên nhận
+                          </button>
+                        ) : tx.status !== 'PendingVerification' ? (
+                          <span className="text-2xs text-text-muted italic">Chưa có chứng từ</span>
+                        ) : null}
                       </div>
                     </td>
                   </tr>

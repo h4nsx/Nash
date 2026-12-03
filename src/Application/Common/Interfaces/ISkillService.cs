@@ -81,7 +81,9 @@ public class SkillTestAttemptDto
 public class VerifiedSkillDto
 {
     public Guid Id { get; set; }
+    public Guid SkillId { get; set; }
     public string SkillName { get; set; } = string.Empty;
+    public int? Score { get; set; }
     public DateTime VerifiedAt { get; set; }
     public DateTime? ExpiredAt { get; set; }
 }

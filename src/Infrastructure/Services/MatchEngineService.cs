@@ -355,7 +355,7 @@ public class MatchEngineService : IMatchEngineService
             Id = m.Id,
             ProjectId = m.ProjectId,
             FreelancerId = m.FreelancerId,
-            FreelancerName = $"{freelancer.FirstName} {freelancer.LastName}".Trim(),
+            FreelancerName = $"{freelancer.LastName} {freelancer.FirstName}".Trim(),
             Headline = profile?.Headline ?? string.Empty,
             HourlyRate = profile?.HourlyRate,
             YearsOfExperience = profile?.YearsOfExperience,

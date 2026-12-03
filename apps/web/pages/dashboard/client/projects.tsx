@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, apiUploadFile, ApiException } from '@/lib/api/client';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { FreelancerProfileModal } from '@/components/modals/FreelancerProfileModal';
 import { OfferComposerModal } from '@/components/modals/OfferComposerModal';
 import {
@@ -79,7 +80,7 @@ interface Project {
   startDate?: string;
   endDate?: string;
   fileAttachments?: string[];
-  status: number; // 0: Draft, 1: Published, 2: InProgress, 3: Completed, 4: Cancelled
+  status: number; // 1: Draft, 2: Published, 3: InProgress, 4: Completed, 5: Closed, 6: Cancelled
   createdAt: string;
   skillRequirements: ProjectSkillRequirement[];
 }
@@ -93,11 +94,12 @@ const REASON_CODE_LABELS: Record<string, string> = {
 };
 
 const PROJECT_STATUS_META: Record<number, { label: string; dot: string; badge: string }> = {
-  0: { label: 'Bản nháp (Draft)', dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
-  1: { label: 'Đang tuyển (Published)', dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  2: { label: 'Đang thực hiện', dot: 'bg-sky-500', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
-  3: { label: 'Đã hoàn thành', dot: 'bg-primary', badge: 'bg-brand-50 text-primary border-brand-200' },
-  4: { label: 'Đã đóng / Hủy', dot: 'bg-zinc-400', badge: 'bg-surface-subtle text-text-muted border-border' },
+  1: { label: 'Bản nháp (Draft)', dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+  2: { label: 'Đang tuyển (Published)', dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  3: { label: 'Đang thực hiện', dot: 'bg-sky-500', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
+  4: { label: 'Đã hoàn thành', dot: 'bg-primary', badge: 'bg-brand-50 text-primary border-brand-200' },
+  5: { label: 'Đã đóng', dot: 'bg-zinc-400', badge: 'bg-surface-subtle text-text-muted border-border' },
+  6: { label: 'Đã hủy', dot: 'bg-zinc-400', badge: 'bg-surface-subtle text-text-muted border-border' },
 };
 
 const formatVnd = (amount?: number | null) => {
@@ -111,6 +113,233 @@ const formatVnd = (amount?: number | null) => {
 const formatHourlyVnd = (amount?: number | null) => {
   if (amount == null) return '0 ₫/giờ';
   return `${new Intl.NumberFormat('vi-VN').format(amount)} ₫/giờ`;
+};
+
+const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
+  'Web & Software Development': ['Fullstack Development', 'Backend API', 'Frontend React / Next.js', 'E-commerce', 'SaaS / Dashboard'],
+  'Mobile App Development': ['React Native / Flutter', 'iOS Native (Swift)', 'Android Native (Kotlin)', 'Super App / Mini App'],
+  'AI, Machine Learning & Data': ['AI Agent / LLM Integration', 'Data Pipeline & BI', 'Computer Vision / NLP', 'Automation & Scraping'],
+  'UI/UX & Product Design': ['Web App UI/UX', 'Mobile App UI/UX', 'Design System (Figma)', 'Landing Page & Branding'],
+  'DevOps & Cloud Solutions': ['CI/CD & Docker', 'AWS / GCP / Azure', 'Kubernetes & Scaling', 'Security & Monitoring'],
+};
+
+const PROJECT_TEMPLATES = [
+  {
+    id: 'web-fullstack',
+    label: 'Web Fullstack / SaaS',
+    title: 'Xây dựng hệ thống Web Application Fullstack & Quản trị',
+    category: 'Web & Software Development',
+    subCategory: 'Fullstack Development',
+    description:
+      '• Mục tiêu: Xây dựng nền tảng web hiện đại, tối ưu hiệu năng và dễ mở rộng.\n• Tính năng chính: Đăng nhập phân quyền, trang quản trị dữ liệu, tích hợp API & thanh toán.\n• Tiêu chí bàn giao: Mã nguồn sạch trên Git, tài liệu hướng dẫn triển khai và kiểm thử đầy đủ.',
+    skillKeywords: ['react', 'next', '.net', 'c#', 'node', 'typescript', 'sql', 'postgres'],
+    scope: 1,
+    experienceLevel: 1,
+    budgetMin: '20000000',
+    budgetMax: '45000000',
+  },
+  {
+    id: 'mobile-app',
+    label: 'Mobile App iOS/Android',
+    title: 'Phát triển ứng dụng di động đa nền tảng (iOS & Android)',
+    category: 'Mobile App Development',
+    subCategory: 'React Native / Flutter',
+    description:
+      '• Mục tiêu: Ra mắt phiên bản MVP mượt mà trên cả iOS và Android.\n• Tính năng chính: Xác thực tài khoản, thông báo đẩy (Push Notification), đồng bộ dữ liệu thời gian thực.\n• Tiêu chí bàn giao: File build App Store / Google Play và mã nguồn hoàn chỉnh.',
+    skillKeywords: ['flutter', 'react native', 'mobile', 'ios', 'android', 'dart', 'swift'],
+    scope: 1,
+    experienceLevel: 1,
+    budgetMin: '25000000',
+    budgetMax: '60000000',
+  },
+  {
+    id: 'ui-ux',
+    label: 'UI/UX & Design System',
+    title: 'Thiết kế giao diện UI/UX & Design System trên Figma',
+    category: 'UI/UX & Product Design',
+    subCategory: 'Design System (Figma)',
+    description:
+      '• Mục tiêu: Nâng cấp trải nghiệm người dùng chuyên nghiệp, đồng bộ trên Desktop và Mobile.\n• Phạm vi: Wireframe, luồng người dùng (User Flow), High-fidelity UI và bộ Component Figma.\n• Tiêu chí bàn giao: File Figma tổ chức gọn gàng, sẵn sàng bàn giao cho đội Dev.',
+    skillKeywords: ['figma', 'ui', 'ux', 'design', 'product'],
+    scope: 0,
+    experienceLevel: 1,
+    budgetMin: '8000000',
+    budgetMax: '20000000',
+  },
+  {
+    id: 'ai-automation',
+    label: 'AI / Data & Automation',
+    title: 'Tích hợp AI Chatbot & Tự động hóa quy trình dữ liệu',
+    category: 'AI, Machine Learning & Data',
+    subCategory: 'AI Agent / LLM Integration',
+    description:
+      '• Mục tiêu: Tự động hóa tra cứu tài liệu nội bộ và hỗ trợ khách hàng bằng AI.\n• Phạm vi: Kết nối LLM API, xây dựng pipeline xử lý dữ liệu và dashboard theo dõi.\n• Tiêu chí bàn giao: Hệ thống chạy ổn định, tài liệu API và hướng dẫn vận hành.',
+    skillKeywords: ['python', 'ai', 'machine learning', 'data', 'llm', 'nlp'],
+    scope: 1,
+    experienceLevel: 2,
+    budgetMin: '25000000',
+    budgetMax: '55000000',
+  },
+];
+
+const LOCATION_OPTIONS = [
+  'Remote toàn cầu (Worldwide)',
+  'Việt Nam (Toàn quốc)',
+  'TP. Hồ Chí Minh',
+  'Hà Nội',
+  'Đà Nẵng',
+  'Cần Thơ',
+  'Hải Phòng',
+  'Bình Dương',
+  'Đồng Nai',
+  'Đông Nam Á (SEA)',
+  'Singapore',
+  'Nhật Bản',
+  'Hàn Quốc',
+  'Úc (Australia)',
+  'Châu Âu (EU)',
+  'Mỹ / Bắc Mỹ (US/CA)',
+];
+
+const LANGUAGE_OPTIONS = [
+  'Tiếng Việt',
+  'Tiếng Việt & Tiếng Anh',
+  'Tiếng Anh',
+  'Tiếng Nhật',
+  'Tiếng Hàn',
+  'Tiếng Trung',
+  'Tiếng Pháp',
+];
+
+const normalizeSearchText = (str: string) =>
+  str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+
+function SearchableCombobox({
+  value,
+  onChange,
+  options,
+  placeholder,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  options: string[];
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(value);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setQuery(value);
+  }, [value]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const normalizedQuery = normalizeSearchText(query.trim());
+  const filtered = normalizedQuery
+    ? options.filter((opt) => normalizeSearchText(opt).includes(normalizedQuery))
+    : options;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+        <input
+          type="text"
+          value={query}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          placeholder={placeholder}
+          className="w-full rounded-lg border border-border bg-surface py-2 pl-8 pr-8 text-xs text-foreground placeholder:text-text-muted focus:border-primary focus:outline-hidden"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery('');
+              onChange('');
+              setOpen(true);
+            }}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-foreground cursor-pointer"
+            title="Xóa"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-lg">
+          {filtered.length === 0 ? (
+            <div className="px-3 py-2 text-2xs text-text-muted">
+              Không có gợi ý khớp — nhấn giữ nguyên <strong className="text-foreground">&ldquo;{query}&rdquo;</strong>
+            </div>
+          ) : (
+            filtered.map((opt) => {
+              const isSelected = opt === value;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onChange(opt);
+                    setQuery(opt);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-primary-soft text-primary font-semibold'
+                      : 'text-foreground hover:bg-surface-subtle'
+                  }`}
+                >
+                  <span>{opt}</span>
+                  {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const FIXED_BUDGET_PRESETS = [
+  { label: '5tr – 15tr', min: '5000000', max: '15000000' },
+  { label: '15tr – 40tr', min: '15000000', max: '40000000' },
+  { label: '40tr – 100tr', min: '40000000', max: '100000000' },
+  { label: '100tr – 250tr', min: '100000000', max: '250000000' },
+];
+
+const HOURLY_BUDGET_PRESETS = [
+  { label: '150k – 300k/h', min: '150000', max: '300000' },
+  { label: '300k – 500k/h', min: '300000', max: '500000' },
+  { label: '500k – 900k/h', min: '500000', max: '900000' },
+];
+
+const addDaysIso = (baseIso: string, days: number) => {
+  const d = baseIso ? new Date(baseIso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + days);
+  return d.toISOString().substring(0, 10);
 };
 
 export default function ClientProjectsPage() {
@@ -179,6 +408,7 @@ export default function ClientProjectsPage() {
   const [inspectFreelancerId, setInspectFreelancerId] = useState<string | null>(null);
   const [offerTarget, setOfferTarget] = useState<{ id: string; name: string } | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
+  const [openInvitesByProject, setOpenInvitesByProject] = useState<Record<string, Record<string, string>>>({});
   const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -191,9 +421,12 @@ export default function ClientProjectsPage() {
     try {
       setLoading(true);
       setError(null);
-      const [projRes, skillsRes] = await Promise.all([
+      const [projRes, skillsRes, invRes] = await Promise.all([
         apiClient<Project[]>('/projects/my-projects'),
         apiClient<Skill[]>('/skills'),
+        apiClient<Array<{ id: string; projectId: string; freelancerId: string; status: number }>>(
+          '/handshake/invitations'
+        ).catch(() => ({ success: false, data: [] })),
       ]);
 
       if (projRes.success && projRes.data) {
@@ -205,6 +438,16 @@ export default function ClientProjectsPage() {
       }
       if (skillsRes.success && skillsRes.data) {
         setAvailableSkills(skillsRes.data);
+      }
+      if (invRes.success && invRes.data) {
+        const map: Record<string, Record<string, string>> = {};
+        for (const inv of invRes.data) {
+          if (inv.status === 0 || inv.status === 1 || inv.status === 2 || inv.status === 4) {
+            if (!map[inv.projectId]) map[inv.projectId] = {};
+            map[inv.projectId][inv.freelancerId] = inv.id;
+          }
+        }
+        setOpenInvitesByProject(map);
       }
     } catch (err: unknown) {
       if (err instanceof ApiException) {
@@ -247,7 +490,7 @@ export default function ClientProjectsPage() {
   const activeProjectStatus = activeProject?.status;
 
   useEffect(() => {
-    if (!activeProjectId || activeProjectStatus === 0) {
+    if (!activeProjectId || activeProjectStatus !== 2) {
       setCandidates([]);
       setMatchError(null);
       return;
@@ -309,7 +552,7 @@ export default function ClientProjectsPage() {
           skillId: skill.id,
           skillName: skill.name,
           isMandatory: true,
-          minimumExperienceYears: 2,
+          minimumExperienceYears: 0,
         },
       ]);
     }
@@ -320,6 +563,65 @@ export default function ClientProjectsPage() {
       prev.map((s) => (s.skillId === skillId ? { ...s, isMandatory } : s))
     );
   };
+
+  const handleUpdateSkillYears = (skillId: string, minimumExperienceYears: number) => {
+    setSelectedSkillRequirements((prev) =>
+      prev.map((s) => (s.skillId === skillId ? { ...s, minimumExperienceYears } : s))
+    );
+  };
+
+  const handleSelectScope = (nextScope: number) => {
+    setScope(nextScope);
+    const baseStart = startDate || new Date().toISOString().substring(0, 10);
+    if (!startDate) setStartDate(baseStart);
+    const days = nextScope === 0 ? 14 : nextScope === 1 ? 60 : 120;
+    setEndDate(addDaysIso(baseStart, days));
+  };
+
+  const applyTemplate = (tpl: (typeof PROJECT_TEMPLATES)[number]) => {
+    setTitle(tpl.title);
+    setCategory(tpl.category);
+    setSubCategory(tpl.subCategory);
+    setDescription(tpl.description);
+    setScope(tpl.scope);
+    setExperienceLevel(tpl.experienceLevel);
+    setPricingType(0);
+    setBudgetMin(tpl.budgetMin);
+    setBudgetMax(tpl.budgetMax);
+
+    const today = new Date().toISOString().substring(0, 10);
+    setStartDate(today);
+    setEndDate(addDaysIso(today, tpl.scope === 0 ? 14 : tpl.scope === 1 ? 60 : 120));
+
+    const matchedSkills = availableSkills
+      .filter((sk) =>
+        tpl.skillKeywords.some((kw) => sk.name.toLowerCase().includes(kw))
+      )
+      .slice(0, 4);
+
+    if (matchedSkills.length > 0) {
+      setSelectedSkillRequirements(
+        matchedSkills.map((sk, idx) => ({
+          skillId: sk.id,
+          skillName: sk.name,
+          isMandatory: idx < 2,
+          minimumExperienceYears: tpl.experienceLevel === 2 ? 3 : 0,
+        }))
+      );
+    }
+  };
+
+  const insertDescriptionSection = (snippet: string) => {
+    setDescription((prev) => (prev.trim() ? `${prev.trim()}\n${snippet}` : snippet));
+  };
+
+  const timelineDays = (() => {
+    if (!startDate || !endDate) return null;
+    const diff = Math.round(
+      (new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24)
+    );
+    return Number.isNaN(diff) ? null : diff;
+  })();
 
   const resetForm = () => {
     setEditingProject(null);
@@ -372,22 +674,102 @@ export default function ClientProjectsPage() {
     setShowCreateModal(true);
   };
 
+  const openCloneWizard = (proj: Project) => {
+    setEditingProject(null);
+    setWizardStep(1);
+    setWizardError(null);
+    setTitle(`${proj.title} (Bản sao)`);
+    setCategory(proj.category || 'Web & Software Development');
+    setSubCategory(proj.subCategory || '');
+    setDescription(proj.description);
+    setFileAttachments(proj.fileAttachments || []);
+    setSelectedSkillRequirements(
+      (proj.skillRequirements || []).map((r) => ({
+        skillId: r.skillId,
+        skillName: r.skillName,
+        isMandatory: r.isMandatory,
+        minimumExperienceYears: r.minimumExperienceYears ?? 0,
+      }))
+    );
+    setSkillSearch('');
+    setExperienceLevel(proj.experienceLevel ?? 1);
+    setScope(proj.scope ?? 1);
+    setStartDate(proj.startDate ? proj.startDate.substring(0, 10) : '');
+    setEndDate(proj.endDate ? proj.endDate.substring(0, 10) : '');
+    setLocationPreference(proj.locationPreference || 'Remote toàn cầu (Worldwide)');
+    setPreferredLanguage(proj.preferredLanguage || 'Tiếng Việt & Tiếng Anh');
+    setPricingType(proj.pricingType ?? 0);
+    setBudgetMin(proj.budgetMin != null ? String(proj.budgetMin) : '');
+    setBudgetMax(proj.budgetMax != null ? String(proj.budgetMax) : '');
+    setHourlyRateMin(proj.hourlyRateMin != null ? String(proj.hourlyRateMin) : '');
+    setHourlyRateMax(proj.hourlyRateMax != null ? String(proj.hourlyRateMax) : '');
+    setPublishImmediately(true);
+    setShowCreateModal(true);
+  };
+
+  const validateWizardUpToStep = (targetStep: 1 | 2 | 3 | 4 | 'submit'): string | null => {
+    if (targetStep === 1) return null;
+    if (!title.trim() || !description.trim()) {
+      return 'Vui lòng nhập đầy đủ tiêu đề và mô tả dự án ở Bước 1.';
+    }
+    if (targetStep === 2) return null;
+    if (selectedSkillRequirements.length === 0) {
+      return 'Vui lòng chọn ít nhất 1 kỹ năng yêu cầu ở Bước 2.';
+    }
+    if (!selectedSkillRequirements.some((s) => s.isMandatory)) {
+      return 'Vui lòng đánh dấu ít nhất 1 kỹ năng là Bắt buộc để thuật toán Smart Match sàng lọc ứng viên chính xác.';
+    }
+    if (targetStep === 3) return null;
+    if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
+      return 'Hạn chót bàn giao phải sau hoặc bằng ngày bắt đầu dự kiến.';
+    }
+    if (targetStep === 4) return null;
+
+    // 'submit' checks
+    if (pricingType === 0) {
+      const minVal = budgetMin ? parseFloat(budgetMin) : null;
+      const maxVal = budgetMax ? parseFloat(budgetMax) : null;
+      if (minVal !== null && maxVal !== null && minVal > maxVal) {
+        return 'Ngân sách tối đa phải lớn hơn hoặc bằng ngân sách tối thiểu.';
+      }
+      if (publishImmediately && (!maxVal || maxVal <= 0)) {
+        return 'Vui lòng nhập ngân sách tối đa lớn hơn 0 VND trước khi xuất bản dự án.';
+      }
+    } else {
+      const minVal = hourlyRateMin ? parseFloat(hourlyRateMin) : null;
+      const maxVal = hourlyRateMax ? parseFloat(hourlyRateMax) : null;
+      if (minVal !== null && maxVal !== null && minVal > maxVal) {
+        return 'Mức thù lao giờ tối đa phải lớn hơn hoặc bằng mức tối thiểu.';
+      }
+      if (publishImmediately && (!maxVal || maxVal <= 0)) {
+        return 'Vui lòng nhập mức thù lao giờ tối đa lớn hơn 0 VND/giờ trước khi xuất bản dự án.';
+      }
+    }
+    return null;
+  };
+
   const handleSaveProject = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validationErr = validateWizardUpToStep('submit');
+    if (validationErr) {
+      setWizardError(validationErr);
+      return;
+    }
+
     setCreating(true);
     setWizardError(null);
 
     try {
       const basePayload = {
-        title,
-        description,
+        title: title.trim(),
+        description: description.trim(),
         category,
         subCategory,
         pricingType,
-        budgetMin: budgetMin ? parseFloat(budgetMin) : null,
-        budgetMax: budgetMax ? parseFloat(budgetMax) : null,
-        hourlyRateMin: hourlyRateMin ? parseFloat(hourlyRateMin) : null,
-        hourlyRateMax: hourlyRateMax ? parseFloat(hourlyRateMax) : null,
+        budgetMin: pricingType === 0 && budgetMin ? parseFloat(budgetMin) : null,
+        budgetMax: pricingType === 0 && budgetMax ? parseFloat(budgetMax) : null,
+        hourlyRateMin: pricingType === 1 && hourlyRateMin ? parseFloat(hourlyRateMin) : null,
+        hourlyRateMax: pricingType === 1 && hourlyRateMax ? parseFloat(hourlyRateMax) : null,
         scope,
         experienceLevel,
         locationPreference,
@@ -419,18 +801,23 @@ export default function ClientProjectsPage() {
           if (
             !prev ||
             prev.isMandatory !== req.isMandatory ||
-            prev.minimumExperienceYears !== req.minimumExperienceYears
+            (prev.minimumExperienceYears ?? 0) !== (req.minimumExperienceYears ?? 0)
           ) {
             await apiClient(`/projects/${projId}/skills`, {
               method: 'POST',
               body: JSON.stringify({
                 skillId: req.skillId,
                 isMandatory: req.isMandatory,
-                minimumExperienceYears: req.minimumExperienceYears || 1,
+                minimumExperienceYears: req.minimumExperienceYears ?? 0,
               }),
             });
           }
         }
+
+        // Sync editingProject.skillRequirements immediately so retrying publish never re-deletes removed skills
+        setEditingProject((prev) =>
+          prev ? { ...prev, skillRequirements: [...selectedSkillRequirements] } : null
+        );
 
         if (publishImmediately) {
           await apiClient(`/projects/${projId}/publish`, { method: 'POST' });
@@ -452,13 +839,37 @@ export default function ClientProjectsPage() {
             skillRequirements: selectedSkillRequirements.map((s) => ({
               skillId: s.skillId,
               isMandatory: s.isMandatory,
-              minimumExperienceYears: s.minimumExperienceYears || 1,
+              minimumExperienceYears: s.minimumExperienceYears ?? 0,
             })),
           }),
         });
 
         if (res.success && res.data) {
           const newProjId = res.data.id;
+          // Track created Draft immediately so if /publish fails, retrying updates this Draft instead of creating duplicates
+          setEditingProject({
+            id: newProjId,
+            title: basePayload.title,
+            description: basePayload.description,
+            category: basePayload.category,
+            subCategory: basePayload.subCategory,
+            pricingType: basePayload.pricingType,
+            budgetMin: basePayload.budgetMin ?? undefined,
+            budgetMax: basePayload.budgetMax ?? undefined,
+            hourlyRateMin: basePayload.hourlyRateMin ?? undefined,
+            hourlyRateMax: basePayload.hourlyRateMax ?? undefined,
+            scope: basePayload.scope,
+            experienceLevel: basePayload.experienceLevel,
+            locationPreference: basePayload.locationPreference,
+            preferredLanguage: basePayload.preferredLanguage,
+            startDate: basePayload.startDate ?? undefined,
+            endDate: basePayload.endDate ?? undefined,
+            fileAttachments: basePayload.fileAttachments,
+            status: 1,
+            createdAt: new Date().toISOString(),
+            skillRequirements: [...selectedSkillRequirements],
+          });
+
           if (publishImmediately) {
             await apiClient(`/projects/${newProjId}/publish`, { method: 'POST' });
             await handleGenerateMatches(newProjId);
@@ -473,6 +884,7 @@ export default function ClientProjectsPage() {
         }
       }
     } catch (err: unknown) {
+      await fetchProjects();
       setWizardError(
         err instanceof ApiException ? err.error.message : 'Lưu dự án thất bại. Vui lòng thử lại.'
       );
@@ -543,6 +955,7 @@ export default function ClientProjectsPage() {
       (proj.category && proj.category.toLowerCase().includes(query));
 
     if (!matchesQuery) return false;
+    if (statusFilter === 5) return proj.status === 5 || proj.status === 6;
     if (statusFilter !== 'all' && proj.status !== statusFilter) return false;
     return true;
   });
@@ -630,16 +1043,16 @@ export default function ClientProjectsPage() {
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { key: 'all' as const, label: 'Tất cả' },
-                  { key: 0, label: 'Nháp' },
-                  { key: 1, label: 'Đang tuyển' },
-                  { key: 2, label: 'Đang chạy' },
-                  { key: 3, label: 'Hoàn thành' },
-                  { key: 4, label: 'Đã đóng' },
+                  { key: 1, label: 'Nháp' },
+                  { key: 2, label: 'Đang tuyển' },
+                  { key: 3, label: 'Đang chạy' },
+                  { key: 4, label: 'Hoàn thành' },
+                  { key: 5, label: 'Đã đóng' },
                 ].map((tab) => (
                   <button
                     key={String(tab.key)}
                     type="button"
-                    onClick={() => setStatusFilter(tab.key)}
+                    onClick={() => { setStatusFilter(tab.key); setProjectsPage(1); }}
                     className={`rounded-lg px-2.5 py-1 text-3xs font-semibold border transition-colors cursor-pointer ${
                       statusFilter === tab.key
                         ? 'bg-primary text-white border-primary'
@@ -672,7 +1085,7 @@ export default function ClientProjectsPage() {
               <div className="space-y-2.5">
                 {paginateItems(filteredProjects, projectsPage, PROJECTS_PAGE_SIZE).map((proj) => {
                   const isSelected = proj.id === selectedProjectId;
-                  const statusMeta = PROJECT_STATUS_META[proj.status] || PROJECT_STATUS_META[0];
+                  const statusMeta = PROJECT_STATUS_META[proj.status] || PROJECT_STATUS_META[1];
                   return (
                     <div
                       key={proj.id}
@@ -767,7 +1180,7 @@ export default function ClientProjectsPage() {
 
                   {/* Project Lifecycle Action Bar */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {activeProject.status === 0 && (
+                    {activeProject.status === 1 && (
                       <>
                         <button
                           type="button"
@@ -791,7 +1204,7 @@ export default function ClientProjectsPage() {
                       </>
                     )}
 
-                    {activeProject.status === 1 && (
+                    {activeProject.status === 2 && (
                       <button
                         type="button"
                         onClick={() => handleGenerateMatches(activeProject.id)}
@@ -805,7 +1218,27 @@ export default function ClientProjectsPage() {
                       </button>
                     )}
 
-                    {(activeProject.status === 0 || activeProject.status === 1) && (
+                    {activeProject.status !== 1 && (
+                      <button
+                        type="button"
+                        onClick={() => openCloneWizard(activeProject)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-subtle cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5 text-primary" />
+                        Nhân bản dự án
+                      </button>
+                    )}
+
+                    {(activeProject.status === 3 || activeProject.status === 4) && (
+                      <Link
+                        href="/dashboard/work"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover transition-colors"
+                      >
+                        Đi tới Hợp đồng &amp; Nghiệm thu →
+                      </Link>
+                    )}
+
+                    {(activeProject.status === 1 || activeProject.status === 2) && (
                       <button
                         type="button"
                         onClick={() => setClosingProject(activeProject)}
@@ -898,18 +1331,32 @@ export default function ClientProjectsPage() {
                       </div>
                     ) : candidates.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-border bg-surface-subtle/50 p-6 text-center text-xs text-text-muted space-y-2">
-                        {activeProject.status === 0 ? (
+                        {activeProject.status === 1 ? (
                           <p>
                             Dự án đang ở trạng thái Nháp. Hãy bấm &quot;Xuất bản &amp; Tìm Top 3&quot; để hệ thống tự động tìm ứng viên.
                           </p>
-                        ) : activeProject.status === 4 ? (
+                        ) : activeProject.status === 3 || activeProject.status === 4 ? (
+                          <div className="space-y-2">
+                            <p className="text-foreground font-semibold">
+                              {activeProject.status === 3
+                                ? 'Dự án đã chốt hợp đồng và đang trong giai đoạn triển khai.'
+                                : 'Dự án này đã hoàn thành hợp đồng thành công.'}
+                            </p>
+                            <Link
+                              href="/dashboard/work"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
+                            >
+                              Quản lý Hợp đồng &amp; Mốc nghiệm thu →
+                            </Link>
+                          </div>
+                        ) : (activeProject.status === 5 || activeProject.status === 6) ? (
                           <p>Dự án này đã đóng.</p>
                         ) : (
                           <>
                             <p>
                               Hiện chưa có ứng viên nào đáp ứng đầy đủ 100% các điều kiện kỹ năng bắt buộc hoặc chưa có dữ liệu Smart Match.
                             </p>
-                            {activeProject.status === 1 && (
+                            {activeProject.status === 2 && (
                               <button
                                 type="button"
                                 onClick={() => handleGenerateMatches(activeProject.id)}
@@ -1003,7 +1450,15 @@ export default function ClientProjectsPage() {
                             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                               <button
                                 type="button"
-                                onClick={() => setInspectFreelancerId(cand.freelancerId)}
+                                onClick={() => {
+                                  setInspectFreelancerId(cand.freelancerId);
+                                  if (cand.id && cand.status < 2) {
+                                    apiClient(`/projects/matches/${cand.id}/status`, {
+                                      method: 'PUT',
+                                      body: JSON.stringify({ status: 2 }),
+                                    }).catch(() => {});
+                                  }
+                                }}
                                 className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-subtle cursor-pointer"
                               >
                                 <UserCheck className="h-3.5 w-3.5 text-primary" />
@@ -1018,20 +1473,30 @@ export default function ClientProjectsPage() {
                                 <EyeOff className="h-3 w-3" />
                                 {dismissingId === cand.id ? 'Đang ẩn...' : 'Bỏ qua'}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOfferTarget({
-                                    id: cand.freelancerId,
-                                    name: cand.freelancerName,
-                                  })
-                                }
-                                disabled={activeProject.status !== 1}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-primary-hover disabled:opacity-50 transition-colors cursor-pointer"
-                              >
-                                <Send className="h-3 w-3" />
-                                Gửi lời mời &amp; Hợp đồng
-                              </button>
+                              {openInvitesByProject[activeProject.id]?.[cand.freelancerId] ? (
+                                <Link
+                                  href={`/dashboard/matches?id=${openInvitesByProject[activeProject.id][cand.freelancerId]}`}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                  Đã mời • Xem đàm phán →
+                                </Link>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOfferTarget({
+                                      id: cand.freelancerId,
+                                      name: cand.freelancerName,
+                                    })
+                                  }
+                                  disabled={activeProject.status !== 2}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-primary-hover disabled:opacity-50 transition-colors cursor-pointer"
+                                >
+                                  <Send className="h-3 w-3" />
+                                  Gửi lời mời &amp; Hợp đồng
+                                </button>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -1052,8 +1517,8 @@ export default function ClientProjectsPage() {
       {/* 4-Step Project Creation / Edit Wizard Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header & Step Indicator */}
+          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header & Interactive Step Indicator */}
             <div className="border-b border-border bg-surface-subtle p-5">
               <div className="flex items-center justify-between">
                 <div>
@@ -1065,12 +1530,12 @@ export default function ClientProjectsPage() {
                   <p className="text-2xs text-text-muted">
                     Bước {wizardStep}/4:{' '}
                     {wizardStep === 1
-                      ? 'Tiêu đề & Chuyên ngành'
+                      ? 'Tiêu đề, Mẫu nhanh & Chuyên ngành'
                       : wizardStep === 2
                       ? 'Kỹ năng & Trình độ yêu cầu'
                       : wizardStep === 3
                       ? 'Quy mô & Mốc thời gian'
-                      : 'Ngân sách & Hình thức thanh toán (VND)'}
+                      : 'Ngân sách & Xác nhận đăng dự án'}
                   </p>
                 </div>
                 <button
@@ -1082,14 +1547,53 @@ export default function ClientProjectsPage() {
               </div>
 
               <div className="mt-4 grid grid-cols-4 gap-2">
-                {[1, 2, 3, 4].map((step) => (
-                  <div
-                    key={step}
-                    className={`h-1.5 rounded-full transition-all ${
-                      step <= wizardStep ? 'bg-primary' : 'bg-border'
-                    }`}
-                  />
-                ))}
+                {([
+                  { step: 1, label: '1. Ý tưởng' },
+                  { step: 2, label: '2. Kỹ năng' },
+                  { step: 3, label: '3. Thời gian' },
+                  { step: 4, label: '4. Ngân sách' },
+                ] as const).map((item) => {
+                  const stepValidationErr = validateWizardUpToStep(item.step);
+                  const canJump = item.step <= wizardStep || stepValidationErr === null;
+                  const isActive = wizardStep === item.step;
+                  const isDone = wizardStep > item.step;
+                  return (
+                    <button
+                      key={item.step}
+                      type="button"
+                      onClick={() => {
+                        if (!canJump && stepValidationErr) {
+                          setWizardError(stepValidationErr);
+                          return;
+                        }
+                        setWizardError(null);
+                        setWizardStep(item.step);
+                      }}
+                      className={`group text-left space-y-1.5 cursor-pointer ${!canJump ? 'opacity-60' : ''}`}
+                    >
+                      <div
+                        className={`h-1.5 rounded-full transition-all ${
+                          isActive
+                            ? 'bg-primary'
+                            : isDone
+                            ? 'bg-emerald-500'
+                            : 'bg-border group-hover:bg-primary/40'
+                        }`}
+                      />
+                      <div
+                        className={`text-3xs font-bold truncate ${
+                          isActive
+                            ? 'text-primary'
+                            : isDone
+                            ? 'text-emerald-700'
+                            : 'text-text-muted'
+                        }`}
+                      >
+                        {item.label}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1101,9 +1605,34 @@ export default function ClientProjectsPage() {
                 </div>
               )}
 
-              {/* STEP 1: Title & Category */}
+              {/* STEP 1: Title, Templates & Category */}
               {wizardStep === 1 && (
                 <div className="space-y-4">
+                  {/* Quick-Start Templates (Create Mode Only) */}
+                  {!editingProject && (
+                    <div className="rounded-xl border border-primary/25 bg-primary-soft/20 p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-2xs font-bold text-primary">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          Mẫu khởi tạo nhanh (tự động điền gợi ý)
+                        </span>
+                        <span className="text-3xs text-text-muted">Chọn 1 mẫu để điền nhanh</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PROJECT_TEMPLATES.map((tpl) => (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => applyTemplate(tpl)}
+                            className="rounded-lg border border-primary/30 bg-surface px-2.5 py-1.5 text-2xs font-semibold text-foreground hover:border-primary hover:bg-primary-soft/40 transition-colors cursor-pointer"
+                          >
+                            + {tpl.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">
                       Tiêu đề công việc / dự án <span className="text-rose-500">*</span>
@@ -1123,7 +1652,14 @@ export default function ClientProjectsPage() {
                       <label className="text-xs font-semibold text-foreground">Lĩnh vực chính</label>
                       <select
                         value={category}
-                        onChange={(e) => setCategory(e.target.value)}
+                        onChange={(e) => {
+                          const nextCat = e.target.value;
+                          setCategory(nextCat);
+                          const subs = CATEGORY_SUBCATEGORIES[nextCat];
+                          if (subs && subs.length > 0 && !subs.includes(subCategory)) {
+                            setSubCategory(subs[0]);
+                          }
+                        }}
                         className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
                       >
                         <option value="Web & Software Development">Phát triển Phần mềm & Web</option>
@@ -1146,12 +1682,54 @@ export default function ClientProjectsPage() {
                     </div>
                   </div>
 
+                  {/* Dynamic Sub-Category Quick Chips */}
+                  {CATEGORY_SUBCATEGORIES[category] && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-3xs font-semibold text-text-muted">Gợi ý phân ngành:</span>
+                      {CATEGORY_SUBCATEGORIES[category].map((sub) => (
+                        <button
+                          key={sub}
+                          type="button"
+                          onClick={() => setSubCategory(sub)}
+                          className={`rounded-full px-2.5 py-0.5 text-3xs font-semibold transition-colors cursor-pointer border ${
+                            subCategory === sub
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-border bg-surface-subtle text-text-secondary hover:border-primary/40 hover:text-foreground'
+                          }`}
+                        >
+                          {sub}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">
-                      Mô tả chi tiết bài toán & Yêu cầu bàn giao <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-foreground">
+                        Mô tả chi tiết bài toán & Yêu cầu bàn giao <span className="text-rose-500">*</span>
+                      </label>
+                      <span className="text-3xs text-text-muted font-mono">
+                        {description.trim().length} ký tự
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: '+ Mục tiêu', snippet: '• Mục tiêu dự án: ' },
+                        { label: '+ Tính năng chính', snippet: '• Tính năng chính cần phát triển: ' },
+                        { label: '+ Tiêu chí nghiệm thu', snippet: '• Tiêu chí bàn giao & nghiệm thu: ' },
+                      ].map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={() => insertDescriptionSection(item.snippet)}
+                          className="rounded-md border border-border bg-surface-subtle px-2 py-0.5 text-3xs font-semibold text-text-secondary hover:border-primary/40 hover:text-primary cursor-pointer"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
                     <textarea
-                      rows={6}
+                      rows={5}
                       required
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
@@ -1213,9 +1791,15 @@ export default function ClientProjectsPage() {
               {wizardStep === 2 && (
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">
-                      Chọn các kỹ năng yêu cầu (Nhấn để chọn/bỏ chọn) <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-foreground">
+                        Chọn các kỹ năng yêu cầu (Nhấn để chọn/bỏ chọn) <span className="text-rose-500">*</span>
+                      </label>
+                      <span className="text-3xs font-semibold text-primary">
+                        Đã chọn {selectedSkillRequirements.length} kỹ năng (
+                        {selectedSkillRequirements.filter((s) => s.isMandatory).length} bắt buộc)
+                      </span>
+                    </div>
                     <input
                       type="text"
                       placeholder="Tìm kiếm kỹ năng trong danh mục..."
@@ -1224,7 +1808,7 @@ export default function ClientProjectsPage() {
                       className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground mb-2"
                     />
 
-                    <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 border border-border rounded-lg bg-surface-subtle">
+                    <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2.5 border border-border rounded-xl bg-surface-subtle">
                       {availableSkills
                         .filter((s) => s.name.toLowerCase().includes(skillSearch.toLowerCase()))
                         .map((skill) => {
@@ -1254,30 +1838,57 @@ export default function ClientProjectsPage() {
                       <div className="text-2xs font-bold text-foreground">
                         Cấu hình tiêu chí cho từng kỹ năng đã chọn:
                       </div>
-                      <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {selectedSkillRequirements.map((req) => (
                           <div
                             key={req.skillId}
-                            className="flex items-center justify-between p-2 rounded-lg border border-border bg-surface text-xs"
+                            className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-border bg-surface text-xs"
                           >
                             <span className="font-bold text-foreground">{req.skillName}</span>
-                            <label className="flex items-center gap-1.5 text-2xs cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={req.isMandatory}
+                            <div className="flex items-center gap-3">
+                              <select
+                                value={req.minimumExperienceYears ?? 0}
                                 onChange={(e) =>
-                                  handleUpdateSkillMandatory(req.skillId, e.target.checked)
+                                  handleUpdateSkillYears(req.skillId, Number(e.target.value))
                                 }
-                                className="rounded border-border text-primary"
-                              />
-                              <span
-                                className={
-                                  req.isMandatory ? 'font-bold text-rose-600' : 'text-text-muted'
-                                }
+                                className="rounded-md border border-border bg-surface-subtle px-2 py-1 text-2xs font-medium text-foreground focus:border-primary focus:outline-hidden"
                               >
-                                {req.isMandatory ? 'Bắt buộc' : 'Ưu tiên'}
-                              </span>
-                            </label>
+                                <option value={0}>Mọi cấp độ KN</option>
+                                <option value={1}>1+ năm KN</option>
+                                <option value={2}>2+ năm KN</option>
+                                <option value={3}>3+ năm KN</option>
+                                <option value={5}>5+ năm KN</option>
+                              </select>
+                              <label className="flex items-center gap-1.5 text-2xs cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={req.isMandatory}
+                                  onChange={(e) =>
+                                    handleUpdateSkillMandatory(req.skillId, e.target.checked)
+                                  }
+                                  className="rounded border-border text-primary"
+                                />
+                                <span
+                                  className={
+                                    req.isMandatory ? 'font-bold text-rose-600' : 'text-text-muted'
+                                  }
+                                >
+                                  {req.isMandatory ? 'Bắt buộc' : 'Ưu tiên'}
+                                </span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedSkillRequirements((prev) =>
+                                    prev.filter((s) => s.skillId !== req.skillId)
+                                  )
+                                }
+                                className="text-text-muted hover:text-rose-600 cursor-pointer"
+                                title="Bỏ kỹ năng"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1317,7 +1928,10 @@ export default function ClientProjectsPage() {
               {wizardStep === 3 && (
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Quy mô dự án</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-foreground">Quy mô dự án</label>
+                      <span className="text-3xs text-text-muted">Chọn quy mô để tự gợi ý hạn bàn giao</span>
+                    </div>
                     <div className="grid grid-cols-3 gap-2">
                       {[
                         { s: 0, label: 'Dự án Nhỏ', time: '1 - 2 tuần' },
@@ -1327,7 +1941,7 @@ export default function ClientProjectsPage() {
                         <button
                           type="button"
                           key={item.s}
-                          onClick={() => setScope(item.s)}
+                          onClick={() => handleSelectScope(item.s)}
                           className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all ${
                             scope === item.s
                               ? 'border-primary bg-primary-soft text-foreground'
@@ -1359,6 +1973,7 @@ export default function ClientProjectsPage() {
                       </label>
                       <input
                         type="date"
+                        min={startDate || undefined}
                         value={endDate}
                         onChange={(e) => setEndDate(e.target.value)}
                         className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
@@ -1366,36 +1981,50 @@ export default function ClientProjectsPage() {
                     </div>
                   </div>
 
+                  {timelineDays !== null && (
+                    <div
+                      className={`rounded-lg px-3 py-2 text-2xs font-semibold border ${
+                        timelineDays >= 0
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-rose-50 border-rose-200 text-rose-700'
+                      }`}
+                    >
+                      {timelineDays > 0
+                        ? `Thời lượng dự kiến: ${timelineDays} ngày (~${Math.max(1, Math.round(timelineDays / 7))} tuần)`
+                        : timelineDays === 0
+                        ? 'Thời lượng dự kiến: Bàn giao trong cùng ngày'
+                        : 'Hạn chót bàn giao phải sau hoặc bằng ngày bắt đầu dự kiến.'}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-foreground">
                         Ưu tiên vị trí địa lý
                       </label>
-                      <input
-                        type="text"
+                      <SearchableCombobox
                         value={locationPreference}
-                        onChange={(e) => setLocationPreference(e.target.value)}
-                        placeholder="Worldwide / Việt Nam"
-                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                        onChange={setLocationPreference}
+                        options={LOCATION_OPTIONS}
+                        placeholder="Gõ để tìm hoặc chọn vị trí..."
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-foreground">
                         Ngôn ngữ trao đổi chính
                       </label>
-                      <input
-                        type="text"
+                      <SearchableCombobox
                         value={preferredLanguage}
-                        onChange={(e) => setPreferredLanguage(e.target.value)}
-                        placeholder="Tiếng Việt & Tiếng Anh"
-                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                        onChange={setPreferredLanguage}
+                        options={LANGUAGE_OPTIONS}
+                        placeholder="Gõ để tìm hoặc chọn ngôn ngữ..."
                       />
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* STEP 4: Budget & Pricing (VND) */}
+              {/* STEP 4: Budget, Pricing & Live Preview */}
               {wizardStep === 4 && (
                 <div className="space-y-4">
                   <div className="space-y-1.5">
@@ -1432,61 +2061,107 @@ export default function ClientProjectsPage() {
                     </div>
                   </div>
 
+                  {/* Quick Budget Presets */}
+                  <div className="space-y-1.5">
+                    <span className="text-3xs font-semibold text-text-muted">Chọn nhanh mức ngân sách:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(pricingType === 0 ? FIXED_BUDGET_PRESETS : HOURLY_BUDGET_PRESETS).map((preset) => {
+                        const isSelected =
+                          pricingType === 0
+                            ? budgetMin === preset.min && budgetMax === preset.max
+                            : hourlyRateMin === preset.min && hourlyRateMax === preset.max;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              if (pricingType === 0) {
+                                setBudgetMin(preset.min);
+                                setBudgetMax(preset.max);
+                              } else {
+                                setHourlyRateMin(preset.min);
+                                setHourlyRateMax(preset.max);
+                              }
+                            }}
+                            className={`rounded-full px-3 py-1 text-2xs font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'border-primary bg-primary text-white'
+                                : 'border-border bg-surface-subtle text-foreground hover:border-primary/40'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   {pricingType === 0 ? (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-foreground">
-                          Ngân sách tối thiểu (VND)
-                        </label>
-                        <input
-                          type="number"
-                          value={budgetMin}
-                          onChange={(e) => setBudgetMin(e.target.value)}
-                          placeholder="VD: 10000000"
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground font-mono focus:border-primary focus:outline-hidden"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-foreground">
-                          Ngân sách tối đa (VND)
-                        </label>
-                        <input
-                          type="number"
-                          value={budgetMax}
-                          onChange={(e) => setBudgetMax(e.target.value)}
-                          placeholder="VD: 30000000"
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground font-mono focus:border-primary focus:outline-hidden"
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <CurrencyInput
+                        label="Ngân sách tối thiểu (VND)"
+                        value={budgetMin}
+                        onChange={setBudgetMin}
+                        placeholder="VD: 10.000.000"
+                        suffix="₫"
+                        wordUnit="đồng"
+                      />
+                      <CurrencyInput
+                        label="Ngân sách tối đa (VND)"
+                        value={budgetMax}
+                        onChange={setBudgetMax}
+                        placeholder="VD: 30.000.000"
+                        suffix="₫"
+                        wordUnit="đồng"
+                      />
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-foreground">
-                          Mức thù lao giờ tối thiểu (VND/giờ)
-                        </label>
-                        <input
-                          type="number"
-                          value={hourlyRateMin}
-                          onChange={(e) => setHourlyRateMin(e.target.value)}
-                          placeholder="VD: 250000"
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground font-mono focus:border-primary focus:outline-hidden"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-foreground">
-                          Mức thù lao giờ tối đa (VND/giờ)
-                        </label>
-                        <input
-                          type="number"
-                          value={hourlyRateMax}
-                          onChange={(e) => setHourlyRateMax(e.target.value)}
-                          placeholder="VD: 500000"
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground font-mono focus:border-primary focus:outline-hidden"
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <CurrencyInput
+                        label="Mức thù lao giờ tối thiểu (VND/giờ)"
+                        value={hourlyRateMin}
+                        onChange={setHourlyRateMin}
+                        placeholder="VD: 250.000"
+                        suffix="₫/giờ"
+                        wordUnit="đồng/giờ"
+                      />
+                      <CurrencyInput
+                        label="Mức thù lao giờ tối đa (VND/giờ)"
+                        value={hourlyRateMax}
+                        onChange={setHourlyRateMax}
+                        placeholder="VD: 500.000"
+                        suffix="₫/giờ"
+                        wordUnit="đồng/giờ"
+                      />
                     </div>
                   )}
+
+                  {/* Live Project Summary Preview Card */}
+                  <div className="rounded-xl border border-border bg-surface-subtle/60 p-4 space-y-2">
+                    <div className="text-3xs font-bold uppercase tracking-wider text-text-muted">
+                      Xem trước tóm tắt dự án
+                    </div>
+                    <div className="text-xs font-bold text-foreground">
+                      {title || '(Chưa nhập tiêu đề)'}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-text-secondary">
+                      <span>{category}{subCategory ? ` • ${subCategory}` : ''}</span>
+                      <span>•</span>
+                      <span>{selectedSkillRequirements.length} kỹ năng</span>
+                      {timelineDays && timelineDays > 0 && (
+                        <>
+                          <span>•</span>
+                          <span>{timelineDays} ngày</span>
+                        </>
+                      )}
+                      <span>•</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {pricingType === 0
+                          ? `${formatVnd(Number(budgetMin || 0))} – ${formatVnd(Number(budgetMax || 0))}`
+                          : `${formatHourlyVnd(Number(hourlyRateMin || 0))} – ${formatHourlyVnd(Number(hourlyRateMax || 0))}`}
+                      </span>
+                    </div>
+                  </div>
 
                   <div className="rounded-xl border border-primary/40 bg-primary-soft/20 p-4 space-y-2">
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -1526,11 +2201,17 @@ export default function ClientProjectsPage() {
                 {wizardStep < 4 ? (
                   <button
                     type="button"
-                    disabled={wizardStep === 1 && (!title || !description)}
-                    onClick={() =>
-                      setWizardStep((prev) => (prev + 1) as 1 | 2 | 3 | 4)
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover shadow-xs disabled:opacity-50 cursor-pointer"
+                    onClick={() => {
+                      const nextStep = (wizardStep + 1) as 1 | 2 | 3 | 4;
+                      const err = validateWizardUpToStep(nextStep);
+                      if (err) {
+                        setWizardError(err);
+                        return;
+                      }
+                      setWizardError(null);
+                      setWizardStep(nextStep);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover shadow-xs cursor-pointer"
                   >
                     Tiếp tục <ArrowRight className="h-3.5 w-3.5" />
                   </button>
@@ -1559,7 +2240,7 @@ export default function ClientProjectsPage() {
         onClose={() => setInspectFreelancerId(null)}
         onInvite={(fl) => {
           setInspectFreelancerId(null);
-          if (activeProject?.status === 1) {
+          if (activeProject?.status === 2) {
             setOfferTarget(fl);
           }
         }}
@@ -1574,6 +2255,7 @@ export default function ClientProjectsPage() {
           setInviteSuccess(
             `Đã gửi lời mời hợp tác kèm bản thảo hợp đồng tới ${invitedName}!`
           );
+          fetchProjects();
         }}
       />
 

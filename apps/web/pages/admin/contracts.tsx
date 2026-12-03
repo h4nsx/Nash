@@ -7,7 +7,7 @@ const RichTextEditor = dynamic(
 );
 import { SelectField } from '../../components/ui/SelectField';
 import { Pagination, paginateItems } from '../../components/ui/Pagination';
-import { apiClient } from '@/lib/api/client';
+import { apiClient, ApiException } from '@/lib/api/client';
 import { FileText, Plus, Edit3, Trash2, CheckCircle2, Search, Briefcase, FolderKanban, CreditCard } from 'lucide-react';
 
 interface ContractCategory {
@@ -97,7 +97,7 @@ export default function AdminContractsPage() {
   // Transactions oversight state
   const [transactions, setTransactions] = useState<AdminTransactionItem[]>([]);
   const [loadingTransactions, setLoadingTransactions] = useState(false);
-  const [txStatusFilter, setTxStatusFilter] = useState<'All' | 'Completed' | 'Pending'>('All');
+  const [txStatusFilter, setTxStatusFilter] = useState<'All' | 'Completed' | 'PendingVerification' | 'Pending'>('All');
   const [txSearch, setTxSearch] = useState('');
   const [txPage, setTxPage] = useState(1);
 
@@ -647,7 +647,7 @@ export default function AdminContractsPage() {
                     <SelectField
                       value={txStatusFilter}
                       onChange={(e) => {
-                        setTxStatusFilter(e.target.value as 'All' | 'Completed' | 'Pending');
+                        setTxStatusFilter(e.target.value as 'All' | 'Completed' | 'PendingVerification' | 'Pending');
                         setTxPage(1);
                       }}
                     >
@@ -706,18 +706,48 @@ export default function AdminContractsPage() {
                                 {new Date(tx.completedAt || tx.createdAt).toLocaleDateString('vi-VN')}
                               </td>
                               <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                {tx.status !== 'Completed' && (
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      if (!confirm(`Xác nhận đã nhận tiền cho mã ${tx.transactionCode} và nghiệm thu cột mốc?`)) return;
-                                      await apiClient(`/payments/milestones/${tx.milestoneId}/confirm-receipt`, { method: 'POST' });
-                                      await loadTransactions();
-                                    }}
-                                    className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer"
-                                  >
-                                    Duyệt nhận tiền
-                                  </button>
+                                {tx.status === 'PendingVerification' && (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        if (!confirm(`Xác nhận đã nhận tiền cho mã ${tx.transactionCode} và nghiệm thu cột mốc?`)) return;
+                                        try {
+                                          await apiClient(`/payments/milestones/${tx.milestoneId}/confirm-receipt`, { method: 'POST' });
+                                          await loadTransactions();
+                                        } catch (err: unknown) {
+                                          setFeedback({
+                                            type: 'err',
+                                            text: err instanceof ApiException ? err.error.message : 'Không thể duyệt nhận tiền.',
+                                          });
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer"
+                                    >
+                                      Duyệt nhận tiền
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        if (!confirm(`Từ chối đối soát cho mã ${tx.transactionCode}?`)) return;
+                                        try {
+                                          await apiClient(`/payments/milestones/${tx.milestoneId}/reject-receipt`, {
+                                            method: 'POST',
+                                            body: JSON.stringify({ reason: 'Admin từ chối đối soát giao dịch.' }),
+                                          });
+                                          await loadTransactions();
+                                        } catch (err: unknown) {
+                                          setFeedback({
+                                            type: 'err',
+                                            text: err instanceof ApiException ? err.error.message : 'Không thể từ chối đối soát.',
+                                          });
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-semibold hover:bg-rose-100 cursor-pointer"
+                                    >
+                                      Từ chối
+                                    </button>
+                                  </div>
                                 )}
                               </td>
                             </tr>

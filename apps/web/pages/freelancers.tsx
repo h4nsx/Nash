@@ -154,19 +154,22 @@ export default function FreelancersExplorePage({
   };
 
   const filteredFreelancers = freelancers.filter((f) => {
-    const fullName = `${f.lastName} ${f.firstName}`.toLowerCase();
+    const fullName = `${f.lastName || ''} ${f.firstName || ''}`.toLowerCase();
+    const bio = (f.bio || '').toLowerCase();
+    const verifiedSkills = Array.isArray(f.verifiedSkills) ? f.verifiedSkills : [];
     const query = searchQuery.toLowerCase().trim();
 
     const matchesSearch =
+      !query ||
       fullName.includes(query) ||
-      f.bio.toLowerCase().includes(query) ||
-      f.verifiedSkills.some((s) => s.toLowerCase().includes(query));
+      bio.includes(query) ||
+      verifiedSkills.some((s) => (s || '').toLowerCase().includes(query));
 
     if (!matchesSearch) return false;
 
     if (selectedSkill !== 'all') {
-      const hasSkill = f.verifiedSkills.some(
-        (s) => s.toLowerCase() === selectedSkill.toLowerCase()
+      const hasSkill = verifiedSkills.some(
+        (s) => (s || '').toLowerCase() === selectedSkill.toLowerCase()
       );
       if (!hasSkill) return false;
     }
@@ -225,7 +228,7 @@ export default function FreelancersExplorePage({
               </Link>
             ) : user?.role === 'Freelancer' ? (
               <Link
-                href="/dashboard/profile"
+                href="/dashboard/skills"
                 className="inline-flex items-center gap-2 rounded-lg bg-primary hover:bg-primary-hover px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors shrink-0 self-start md:self-auto"
               >
                 <Award className="h-4 w-4" /> Thi thêm kỹ năng vào hồ sơ

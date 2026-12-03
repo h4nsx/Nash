@@ -184,7 +184,7 @@ export default function HomePage() {
               </p>
             </div>
             <Link 
-              href="/dashboard/profile" 
+              href="/dashboard/skills" 
               className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
             >
               Xem danh mục bài thi
