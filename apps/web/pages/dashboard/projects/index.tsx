@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import {
   Search,
   Briefcase,
@@ -290,18 +291,20 @@ export default function ProjectsExplorePage() {
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             {availableSkills.length > 0 && (
-              <select
-                value={selectedSkillFilter}
-                onChange={(e) => { setSelectedSkillFilter(e.target.value); setPage(1); }}
-                className="rounded-lg border border-border bg-surface py-1.5 px-2.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="all">Tất cả kỹ năng</option>
-                {availableSkills.map((sk) => (
-                  <option key={sk} value={sk}>
-                    {sk}
-                  </option>
-                ))}
-              </select>
+              <div className="w-full sm:w-48">
+                <CustomSelect
+                  size="sm"
+                  value={selectedSkillFilter}
+                  onChange={(val) => { setSelectedSkillFilter(val); setPage(1); }}
+                  options={[
+                    { value: 'all', label: 'Tất cả kỹ năng' },
+                    ...availableSkills.map((sk) => ({ value: sk, label: sk })),
+                  ]}
+                  searchable={availableSkills.length > 5}
+                  searchPlaceholder="Tìm kỹ năng..."
+                  ariaLabel="Lọc theo kỹ năng"
+                />
+              </div>
             )}
 
             <div className="relative w-full sm:w-60">

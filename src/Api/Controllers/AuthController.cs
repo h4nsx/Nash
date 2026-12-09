@@ -147,12 +147,13 @@ public class AuthController : ControllerBase
         var (success, errors) = await _identityService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword);
         if (!success)
         {
+            var distinctErrors = errors.Distinct().ToArray();
             return BadRequest(new ApiErrorResponse
             {
                 StatusCode = 400,
                 Code = "CHANGE_PASSWORD_FAILED",
-                Message = errors.FirstOrDefault() ?? "Không thể đổi mật khẩu.",
-                Errors = new Dictionary<string, string[]> { { "Identity", errors } }
+                Message = "Không thể đổi mật khẩu.",
+                Errors = new Dictionary<string, string[]> { { "Identity", distinctErrors } }
             });
         }
 

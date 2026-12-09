@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   User,
@@ -420,21 +421,22 @@ export default function SettingsPage() {
                 <label className="block text-xs font-semibold text-foreground mb-1">
                   Chọn Ngân hàng nhận tiền *
                 </label>
-                <select
+                <CustomSelect
                   value={bankBin}
-                  onChange={(e) => {
-                    const selected = POPULAR_VIETNAMESE_BANKS.find((b) => b.bin === e.target.value);
-                    setBankBin(e.target.value);
+                  onChange={(val) => {
+                    const selected = POPULAR_VIETNAMESE_BANKS.find((b) => b.bin === val);
+                    setBankBin(val);
                     if (selected) setBankName(selected.name);
                   }}
-                  className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                >
-                  {POPULAR_VIETNAMESE_BANKS.map((b) => (
-                    <option key={b.bin} value={b.bin}>
-                      {b.name} ({b.short})
-                    </option>
-                  ))}
-                </select>
+                  options={POPULAR_VIETNAMESE_BANKS.map((b) => ({
+                    value: b.bin,
+                    label: `${b.name} (${b.short})`,
+                  }))}
+                  searchable
+                  searchPlaceholder="Tìm tên ngân hàng..."
+                  placeholder="Chọn ngân hàng..."
+                  ariaLabel="Chọn Ngân hàng nhận tiền"
+                />
               </div>
 
               <div>

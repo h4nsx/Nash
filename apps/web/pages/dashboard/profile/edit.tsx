@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
   groupWorkExperiencesByCompany,
@@ -545,15 +546,16 @@ export default function EditProfilePage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">Thời gian có thể làm việc / tuần</label>
-              <select
+              <CustomSelect
                 value={hoursPerWeek}
-                onChange={(e) => setHoursPerWeek(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
-              >
-                <option value="> 30 hrs/week">Hơn 30 giờ/tuần (Toàn thời gian)</option>
-                <option value="< 30 hrs/week">Dưới 30 giờ/tuần (Bán thời gian)</option>
-                <option value="As needed">Linh hoạt theo từng dự án</option>
-              </select>
+                onChange={(val) => setHoursPerWeek(val)}
+                options={[
+                  { value: '> 30 hrs/week', label: 'Hơn 30 giờ/tuần (Toàn thời gian)' },
+                  { value: '< 30 hrs/week', label: 'Dưới 30 giờ/tuần (Bán thời gian)' },
+                  { value: 'As needed', label: 'Linh hoạt theo từng dự án' },
+                ]}
+                ariaLabel="Thời gian có thể làm việc mỗi tuần"
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -1378,16 +1380,20 @@ export default function EditProfilePage() {
                 onChange={(e) => setEditingLang({ ...editingLang, language: e.target.value })}
                 className="flex-1 rounded border border-border bg-surface px-2.5 py-1 text-xs"
               />
-              <select
+              <CustomSelect
+                size="sm"
+                dropUp
                 value={editingLang.proficiencyLevel}
-                onChange={(e) => setEditingLang({ ...editingLang, proficiencyLevel: e.target.value })}
-                className="rounded border border-border bg-surface px-2.5 py-1 text-xs"
-              >
-                <option value="Native or Bilingual">Bản ngữ (Native)</option>
-                <option value="Fluent">Lưu loát (Fluent)</option>
-                <option value="Conversational">Giao tiếp tốt (Conversational)</option>
-                <option value="Basic">Cơ bản (Basic)</option>
-              </select>
+                onChange={(val) => setEditingLang({ ...editingLang, proficiencyLevel: val })}
+                options={[
+                  { value: 'Native or Bilingual', label: 'Bản ngữ (Native)' },
+                  { value: 'Fluent', label: 'Lưu loát (Fluent)' },
+                  { value: 'Conversational', label: 'Giao tiếp tốt (Conversational)' },
+                  { value: 'Basic', label: 'Cơ bản (Basic)' },
+                ]}
+                ariaLabel="Trình độ ngoại ngữ"
+                className="w-52"
+              />
               <button type="button" onClick={handleSaveLanguage} className="px-3 py-1 rounded bg-primary text-white font-semibold">Lưu</button>
               <button type="button" onClick={() => setEditingLang(null)} className="px-2.5 py-1 rounded border">Hủy</button>
             </div>

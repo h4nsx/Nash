@@ -6,6 +6,7 @@ import { useRouter } from 'next/router';
 import { apiGetCached } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { FreelancerProfileModal } from '@/components/modals/FreelancerProfileModal';
 import { OfferComposerModal } from '@/components/modals/OfferComposerModal';
 import {
@@ -269,32 +270,32 @@ export default function FreelancersExplorePage({
 
               {/* Skill Filter Dropdown */}
               <div className="w-full md:w-56">
-                <select
+                <CustomSelect
                   value={selectedSkill}
-                  onChange={(e) => { setSelectedSkill(e.target.value); setPage(1); }}
-                  className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-2xs"
-                >
-                  <option value="all">Tất cả kỹ năng xác thực</option>
-                  {skills.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => { setSelectedSkill(val); setPage(1); }}
+                  options={[
+                    { value: 'all', label: 'Tất cả kỹ năng xác thực' },
+                    ...skills.map((s) => ({ value: s.name, label: s.name })),
+                  ]}
+                  searchable
+                  searchPlaceholder="Tìm kỹ năng..."
+                  ariaLabel="Lọc theo kỹ năng"
+                />
               </div>
 
               {/* Experience Range Filter */}
               <div className="w-full md:w-52">
-                <select
+                <CustomSelect
                   value={experienceFilter}
-                  onChange={(e) => { setExperienceFilter(e.target.value); setPage(1); }}
-                  className="w-full rounded-lg border border-border bg-surface py-2 px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-2xs"
-                >
-                  <option value="all">Mọi mức kinh nghiệm</option>
-                  <option value="1-3">1 - 3 năm kinh nghiệm</option>
-                  <option value="3-5">3 - 5 năm kinh nghiệm</option>
-                  <option value="5+">Trên 5 năm kinh nghiệm</option>
-                </select>
+                  onChange={(val) => { setExperienceFilter(val); setPage(1); }}
+                  options={[
+                    { value: 'all', label: 'Mọi mức kinh nghiệm' },
+                    { value: '1-3', label: '1 - 3 năm kinh nghiệm' },
+                    { value: '3-5', label: '3 - 5 năm kinh nghiệm' },
+                    { value: '5+', label: 'Trên 5 năm kinh nghiệm' },
+                  ]}
+                  ariaLabel="Lọc theo kinh nghiệm"
+                />
               </div>
             </div>
 

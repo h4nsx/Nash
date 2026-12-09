@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import {
@@ -255,35 +256,39 @@ export default function ClientProfilePage() {
 
                 <div>
                   <label className="block font-semibold text-foreground mb-1">Lĩnh vực hoạt động</label>
-                  <select
+                  <CustomSelect
                     value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                  >
-                    <option value="">-- Chọn lĩnh vực --</option>
-                    <option value="Công nghệ thông tin & Phần mềm">Công nghệ thông tin & Phần mềm</option>
-                    <option value="Thương mại điện tử & Bán lẻ">Thương mại điện tử & Bán lẻ</option>
-                    <option value="Tài chính & Fintech">Tài chính & Fintech</option>
-                    <option value="Giáo dục & EdTech">Giáo dục & EdTech</option>
-                    <option value="Y tế & Chăm sóc sức khỏe">Y tế & Chăm sóc sức khỏe</option>
-                    <option value="Marketing & Truyền thông">Marketing & Truyền thông</option>
-                    <option value="Khác">Khác</option>
-                  </select>
+                    onChange={(val) => setIndustry(val)}
+                    options={[
+                      { value: '', label: '-- Chọn lĩnh vực --' },
+                      { value: 'Công nghệ thông tin & Phần mềm', label: 'Công nghệ thông tin & Phần mềm' },
+                      { value: 'Thương mại điện tử & Bán lẻ', label: 'Thương mại điện tử & Bán lẻ' },
+                      { value: 'Tài chính & Fintech', label: 'Tài chính & Fintech' },
+                      { value: 'Giáo dục & EdTech', label: 'Giáo dục & EdTech' },
+                      { value: 'Y tế & Chăm sóc sức khỏe', label: 'Y tế & Chăm sóc sức khỏe' },
+                      { value: 'Marketing & Truyền thông', label: 'Marketing & Truyền thông' },
+                      { value: 'Khác', label: 'Khác' },
+                    ]}
+                    placeholder="-- Chọn lĩnh vực --"
+                    ariaLabel="Lĩnh vực hoạt động"
+                  />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-foreground mb-1">Quy mô nhân sự</label>
-                  <select
+                  <CustomSelect
                     value={companySize}
-                    onChange={(e) => setCompanySize(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                  >
-                    <option value="">-- Chọn quy mô --</option>
-                    <option value="1-10 nhân sự (Startup)">1-10 nhân sự (Startup)</option>
-                    <option value="11-50 nhân sự">11-50 nhân sự</option>
-                    <option value="51-200 nhân sự">51-200 nhân sự</option>
-                    <option value="200+ nhân sự (Enterprise)">200+ nhân sự (Enterprise)</option>
-                  </select>
+                    onChange={(val) => setCompanySize(val)}
+                    options={[
+                      { value: '', label: '-- Chọn quy mô --' },
+                      { value: '1-10 nhân sự (Startup)', label: '1-10 nhân sự (Startup)' },
+                      { value: '11-50 nhân sự', label: '11-50 nhân sự' },
+                      { value: '51-200 nhân sự', label: '51-200 nhân sự' },
+                      { value: '200+ nhân sự (Enterprise)', label: '200+ nhân sự (Enterprise)' },
+                    ]}
+                    placeholder="-- Chọn quy mô --"
+                    ariaLabel="Quy mô nhân sự"
+                  />
                 </div>
 
                 <div>

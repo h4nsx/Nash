@@ -1,7 +1,17 @@
+import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { safeJsonLd } from '@/lib/sanitize';
-import { ArrowRight, Check, ArrowUpRight, ShieldCheck, Zap, Handshake } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Briefcase,
+  UserCheck,
+  ShieldCheck,
+  Sparkles,
+  Handshake,
+} from 'lucide-react';
 
 const homeJsonLd = {
   '@context': 'https://schema.org',
@@ -10,7 +20,8 @@ const homeJsonLd = {
       '@type': 'Organization',
       name: 'NASH',
       url: 'https://nash.norva.id.vn',
-      description: 'Nền tảng kết nối Freelancer đã kiểm định năng lực với Doanh nghiệp qua Smart Match minh bạch.',
+      description:
+        'Nền tảng kết nối Freelancer đã kiểm định năng lực với Doanh nghiệp qua Smart Match minh bạch.',
     },
     {
       '@type': 'WebSite',
@@ -25,7 +36,120 @@ const homeJsonLd = {
   ],
 };
 
+const DEMO_MATCHES = [
+  {
+    id: 'web',
+    tab: 'Web Fullstack',
+    project: 'Hệ thống Web quản trị & Thanh toán',
+    budget: '25.000.000 ₫ – 40.000.000 ₫',
+    candidate: 'Nguyễn Hoàng Nam',
+    initials: 'HN',
+    role: 'Senior Fullstack · 5 năm KN',
+    score: 96,
+    skills: [
+      { name: 'C# .NET', score: 92 },
+      { name: 'React & Next.js', score: 94 },
+    ],
+  },
+  {
+    id: 'mobile',
+    tab: 'Mobile App',
+    project: 'Ứng dụng đặt lịch iOS & Android',
+    budget: '30.000.000 ₫ – 55.000.000 ₫',
+    candidate: 'Trần Minh Khôi',
+    initials: 'MK',
+    role: 'Mobile Engineer · 4 năm KN',
+    score: 93,
+    skills: [
+      { name: 'Flutter / Dart', score: 90 },
+      { name: 'REST API & Firebase', score: 88 },
+    ],
+  },
+  {
+    id: 'design',
+    tab: 'UI/UX Design',
+    project: 'Thiết kế Design System & SaaS UI',
+    budget: '12.000.000 ₫ – 22.000.000 ₫',
+    candidate: 'Lê Thảo Vy',
+    initials: 'TV',
+    role: 'Product Designer · 4 năm KN',
+    score: 95,
+    skills: [
+      { name: 'Figma & Design System', score: 96 },
+      { name: 'UX Research & Flow', score: 91 },
+    ],
+  },
+];
+
+const ROLE_FLOWS = {
+  client: {
+    ctaLabel: 'Đăng dự án ngay',
+    ctaHref: '/register?role=client',
+    steps: [
+      {
+        num: '01',
+        title: 'Đăng yêu cầu rõ ràng',
+        desc: 'Chọn kỹ năng bắt buộc, thời gian và ngân sách chỉ trong 2 phút.',
+      },
+      {
+        num: '02',
+        title: 'Nhận Top 3 Smart Match',
+        desc: 'Hệ thống lọc sẵn tối đa 3 ứng viên đã vượt qua bài thi kỹ năng kèm lý do khớp lệnh.',
+      },
+      {
+        num: '03',
+        title: 'Ký hợp đồng & Nghiệm thu',
+        desc: 'Gửi lời mời kèm bản thảo hợp đồng, chia cột mốc và thanh toán VietQR minh bạch.',
+      },
+    ],
+  },
+  freelancer: {
+    ctaLabel: 'Tạo hồ sơ & Thi kỹ năng',
+    ctaHref: '/register?role=freelancer',
+    steps: [
+      {
+        num: '01',
+        title: 'Xác thực kỹ năng thực tế',
+        desc: 'Làm bài kiểm tra chuẩn hóa để nhận huy hiệu năng lực uy tín trên hồ sơ.',
+      },
+      {
+        num: '02',
+        title: 'Nhận lời mời trực tiếp',
+        desc: 'Không cần đấu giá spam — hệ thống tự đề xuất bạn vào đúng dự án phù hợp.',
+      },
+      {
+        num: '03',
+        title: 'Bàn giao & Nhận tiền đúng hạn',
+        desc: 'Nộp kết quả theo từng mốc và xác nhận thanh toán trực tiếp qua tài khoản ngân hàng.',
+      },
+    ],
+  },
+};
+
 export default function HomePage() {
+  const { user } = useAuth();
+  const [activeDemoId, setActiveDemoId] = useState(DEMO_MATCHES[0].id);
+  const [isDemoPaused, setIsDemoPaused] = useState(false);
+  const [activeRole, setActiveRole] = useState<'client' | 'freelancer'>('client');
+
+  // Auto-cycle the Smart Match demo card until user hovers or interacts
+  useEffect(() => {
+    if (isDemoPaused) return;
+    const timer = setInterval(() => {
+      setActiveDemoId((prev) => {
+        const idx = DEMO_MATCHES.findIndex((d) => d.id === prev);
+        return DEMO_MATCHES[(idx + 1) % DEMO_MATCHES.length].id;
+      });
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [isDemoPaused]);
+
+  const activeDemo = DEMO_MATCHES.find((d) => d.id === activeDemoId) || DEMO_MATCHES[0];
+  const currentFlow = ROLE_FLOWS[activeRole];
+
+  const primaryClientHref = user?.role === 'Client' ? '/dashboard/client/projects' : '/register?role=client';
+  const primaryFreelancerHref = user?.role === 'Freelancer' ? '/dashboard/projects' : '/register?role=freelancer';
+
   return (
     <div className="flex min-h-screen flex-col w-full bg-background selection:bg-brand-100 selection:text-primary">
       <Head>
@@ -44,511 +168,384 @@ export default function HomePage() {
           dangerouslySetInnerHTML={{ __html: safeJsonLd(homeJsonLd) }}
         />
       </Head>
-      
-      {/* Hero Section */}
-      <section className="border-b border-border bg-surface px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-        <div className="mx-auto max-w-6xl">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
-            
-            {/* Left Column: Conversational & Clear Proposition */}
-            <div className="lg:col-span-7">
-              <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                Tìm việc & Tuyển dụng Freelance chuẩn chất lượng
+
+      {/* Section 1: Hero + Interactive Smart Match Preview */}
+      <section className="relative overflow-hidden border-b border-border bg-surface px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+        {/* Subtle Dot Grid & Floating Ambient Glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.45]"
+          style={{
+            backgroundImage: 'radial-gradient(circle, rgba(148,163,184,0.35) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="nash-float pointer-events-none absolute -top-24 right-[8%] h-72 w-72 rounded-full bg-primary/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="nash-float-slow pointer-events-none absolute -bottom-24 left-[5%] h-64 w-64 rounded-full bg-sky-400/10 blur-3xl"
+        />
+
+        <div className="relative mx-auto max-w-6xl grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+          {/* Left: Who We Are */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="nash-reveal inline-flex items-center gap-2 rounded-full border border-border bg-surface/90 px-3 py-1 text-2xs font-semibold text-primary shadow-2xs backdrop-blur-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
               </span>
-              
-              <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-6xl sm:leading-[1.15]">
-                Gặp đúng người giỏi, làm đúng việc cần.
-              </h1>
-              
-              <p className="mt-5 text-base sm:text-lg text-text-secondary leading-relaxed max-w-xl">
-                Không còn cảnh nhận hàng chục hồ sơ ảo hay đề xuất rác. Tại NASH, chuyên gia làm bài kiểm tra thực tế để chứng minh tay nghề, hệ thống tự gợi ý 3 người phù hợp nhất để bạn chọn và làm việc ngay.
-              </p>
-
-              {/* Action Buttons */}
-              <div className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <Link 
-                  href="/register?role=client" 
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary hover:bg-primary-hover px-6 py-3 text-sm font-semibold text-white shadow-xs transition-colors"
-                >
-                  Đăng dự án để tìm người làm
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link 
-                  href="/register?role=freelancer" 
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-surface hover:bg-surface-subtle px-6 py-3 text-sm font-medium text-foreground transition-colors"
-                >
-                  Tham gia nhận việc
-                </Link>
-              </div>
-
-              {/* Practical Matching Principles */}
-              <div className="mt-10 pt-6 border-t border-border">
-                <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                  Cách NASH tìm người phù hợp cho bạn
-                </p>
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-text-secondary">
-                  <span>Kỹ năng thực tế <strong>40%</strong></span>
-                  <span className="text-border-strong">•</span>
-                  <span>Đã kiểm tra tay nghề <strong>25%</strong></span>
-                  <span className="text-border-strong">•</span>
-                  <span>Kinh nghiệm dự án <strong>15%</strong></span>
-                  <span className="text-border-strong">•</span>
-                  <span>Ngân sách hợp lý <strong>10%</strong></span>
-                  <span className="text-border-strong">•</span>
-                  <span>Thời gian rảnh <strong>10%</strong></span>
-                </div>
-              </div>
+              NASH · Nền tảng Freelance xác thực năng lực
             </div>
 
-            {/* Right Column: Realistic Matching Engine Preview Card */}
-            <div className="lg:col-span-5">
-              <div className="rounded-xl border border-border bg-surface p-5 sm:p-6 shadow-sm">
-                
-                {/* Project Header */}
-                <div className="flex items-start justify-between gap-3 pb-4 border-b border-border">
+            <h1 className="nash-reveal nash-delay-1 text-3xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-[1.15]">
+              Gặp đúng người giỏi,{' '}
+              <span className="text-primary">làm đúng việc cần.</span>
+            </h1>
+
+            <p className="nash-reveal nash-delay-2 text-sm sm:text-base text-text-secondary leading-relaxed max-w-xl">
+              NASH kết nối trực tiếp doanh nghiệp với chuyên gia đã qua kiểm định tay nghề. Không đề xuất rác — chỉ Top 3 ứng viên phù hợp nhất và hợp đồng nghiệm thu rõ ràng.
+            </p>
+
+            <div className="nash-reveal nash-delay-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <Link
+                href={primaryClientHref}
+                className="group inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover px-5 py-3 text-sm font-semibold text-white shadow-xs hover:shadow-md transition-all duration-200 active:scale-[0.98]"
+              >
+                <span>Đăng dự án tìm người</span>
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+              </Link>
+              <Link
+                href={primaryFreelancerHref}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface hover:bg-surface-subtle hover:border-primary/30 px-5 py-3 text-sm font-semibold text-foreground transition-all duration-200 active:scale-[0.98]"
+              >
+                Tìm việc ngay
+              </Link>
+            </div>
+
+            {/* 3 Core Pillars */}
+            <div className="nash-reveal nash-delay-4 grid grid-cols-3 gap-4 pt-6 border-t border-border">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
+                  <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                  Kỹ năng thật
+                </div>
+                <p className="text-2xs text-text-muted">Thi kiểm định chuẩn hóa</p>
+              </div>
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
+                  <Sparkles className="h-4 w-4 text-primary shrink-0" />
+                  Top 3 Match
+                </div>
+                <p className="text-2xs text-text-muted">Giải thích rõ từng điểm</p>
+              </div>
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
+                  <Handshake className="h-4 w-4 text-primary shrink-0" />
+                  Ký trực tiếp
+                </div>
+                <p className="text-2xs text-text-muted">Nghiệm thu theo cột mốc</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Interactive Smart Match Demo */}
+          <div
+            className="lg:col-span-5 nash-reveal nash-delay-2"
+            onMouseEnter={() => setIsDemoPaused(true)}
+            onMouseLeave={() => setIsDemoPaused(false)}
+          >
+            <div className="rounded-2xl border border-border bg-surface/95 p-5 shadow-md hover:shadow-lg transition-shadow duration-300 space-y-4 backdrop-blur-xs">
+              {/* Interactive Project Tabs */}
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-surface-subtle border border-border">
+                {DEMO_MATCHES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setIsDemoPaused(true);
+                      setActiveDemoId(item.id);
+                    }}
+                    className={`flex-1 rounded-lg px-2.5 py-1.5 text-2xs font-semibold transition-all duration-200 cursor-pointer ${
+                      activeDemoId === item.id
+                        ? 'bg-surface text-primary shadow-2xs border border-border'
+                        : 'text-text-secondary hover:text-foreground'
+                    }`}
+                  >
+                    {item.tab}
+                  </button>
+                ))}
+              </div>
+
+              {/* Animated Content Swap */}
+              <div key={activeDemo.id} className="nash-card-swap space-y-4">
+                {/* Selected Demo Project */}
+                <div className="pb-3.5 border-b border-border flex items-start justify-between gap-3">
                   <div>
-                    <span className="text-xs font-semibold text-primary">Dự án mẫu</span>
-                    <h2 className="text-sm font-bold text-foreground mt-0.5">Xây dựng ứng dụng web quản lý bán hàng</h2>
-                    <p className="text-xs text-text-muted mt-0.5">Ngân sách: 20.000.000đ – 35.000.000đ</p>
+                    <div className="text-2xs font-semibold text-text-muted">Dự án mẫu</div>
+                    <div className="text-sm font-bold text-foreground mt-0.5">{activeDemo.project}</div>
+                    <div className="text-2xs font-mono text-text-secondary mt-0.5">{activeDemo.budget}</div>
                   </div>
-                  <span className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded bg-brand-50 text-primary border border-brand-200">
-                    Gợi ý số 1
+                  <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                    TOP 1
                   </span>
                 </div>
 
-                {/* Match Result Body */}
-                <div className="mt-4 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-bold text-foreground">Nguyễn Hoàng Nam</div>
-                      <div className="text-xs text-text-secondary">Chuyên gia Web & Backend • 4 năm kinh nghiệm</div>
+                {/* Matched Candidate + Animated Compatibility Bar */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-xs font-extrabold text-primary border border-primary/15">
+                        {activeDemo.initials}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-foreground">{activeDemo.candidate}</div>
+                        <div className="text-2xs text-text-secondary">{activeDemo.role}</div>
+                      </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-base font-extrabold text-foreground font-mono">96/100</div>
-                      <div className="text-2xs text-success font-medium">Rất phù hợp</div>
+                      <div className="text-lg font-extrabold font-mono text-primary">{activeDemo.score}%</div>
+                      <div className="text-3xs text-text-muted">Độ phù hợp</div>
                     </div>
                   </div>
 
-                  {/* Verified Skills Checklist */}
-                  <div className="rounded-lg bg-surface-subtle p-3 space-y-2 border border-border">
-                    <div className="text-2xs font-semibold uppercase tracking-wider text-text-muted">
-                      Kết quả kiểm tra tay nghề
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 text-foreground font-medium">
-                        <Check className="h-3.5 w-3.5 text-success" />
-                        Lập trình C# .NET
-                      </span>
-                      <span className="font-mono text-text-muted">Đạt 88/100 điểm</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 text-foreground font-medium">
-                        <Check className="h-3.5 w-3.5 text-success" />
-                        Giao diện React & Next.js
-                      </span>
-                      <span className="font-mono text-text-muted">Đạt 94/100 điểm</span>
-                    </div>
+                  <div className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden">
+                    <div
+                      className="nash-bar-fill h-full rounded-full bg-primary"
+                      style={{ width: `${activeDemo.score}%` }}
+                    />
                   </div>
-
-                  {/* Direct Handshake Status */}
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-text-muted">Hợp đồng:</span>
-                    <span className="font-semibold text-foreground">Đã soạn sẵn • Ký trực tiếp</span>
-                  </div>
-
-                  <Link
-                    href="/register?role=client"
-                    className="block w-full text-center rounded-lg bg-foreground hover:bg-navy-800 text-white py-2.5 text-xs font-semibold transition-colors"
-                  >
-                    Xem hồ sơ & Mời làm việc
-                  </Link>
                 </div>
 
+                {/* Verified Skills */}
+                <div className="rounded-xl bg-surface-subtle/70 border border-border p-3 space-y-2.5">
+                  {activeDemo.skills.map((sk) => (
+                    <div key={sk.name} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                          {sk.name}
+                        </span>
+                        <span className="font-mono text-2xs font-semibold text-foreground">{sk.score}/100</span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-border/60 overflow-hidden">
+                        <div
+                          className="nash-bar-fill h-full rounded-full bg-emerald-500"
+                          style={{ width: `${sk.score}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
 
+              <Link
+                href={primaryClientHref}
+                className="group flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy-900 hover:bg-navy-800 py-2.5 text-xs font-semibold text-white transition-all duration-200 active:scale-[0.98]"
+              >
+                <span>Tìm Top 3 cho dự án của bạn</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Catalog of Assessments */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 border-b border-border bg-background">
-        <div className="mx-auto max-w-6xl">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      {/* Section 2: Interactive Role Switcher (How It Works) */}
+      <section className="px-4 py-14 sm:px-6 sm:py-16 lg:px-8 border-b border-border bg-background">
+        <div className="mx-auto max-w-6xl space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-foreground">
-                Bài kiểm tra tay nghề theo tiêu chuẩn
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                Bắt đầu chỉ với 3 bước
               </h2>
-              <p className="mt-1 text-sm text-text-secondary">
-                Freelancer làm bài trực tiếp trên hệ thống để chứng minh khả năng thực tế, không cần nói suông.
+              <p className="mt-1 text-xs sm:text-sm text-text-secondary">
+                Chọn vai trò của bạn để xem quy trình làm việc trên NASH.
               </p>
             </div>
-            <Link 
-              href="/dashboard/skills" 
-              className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-            >
-              Xem danh mục bài thi
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
+
+            {/* Interactive Role Toggle */}
+            <div className="inline-flex items-center rounded-xl border border-border bg-surface p-1 self-start sm:self-auto shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setActiveRole('client')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                  activeRole === 'client'
+                    ? 'bg-primary text-white shadow-2xs'
+                    : 'text-text-secondary hover:text-foreground'
+                }`}
+              >
+                <Briefcase className="h-3.5 w-3.5" />
+                Khách hàng
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveRole('freelancer')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                  activeRole === 'freelancer'
+                    ? 'bg-primary text-white shadow-2xs'
+                    : 'text-text-secondary hover:text-foreground'
+                }`}
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                Chuyên gia
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            
-            <div className="rounded-lg border border-border bg-surface p-4 hover:border-brand-300 transition-colors">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-foreground">Lập trình C# .NET</span>
-                <span className="text-2xs font-mono px-2 py-0.5 rounded bg-surface-subtle text-text-muted border border-border">Cơ bản - Nâng cao</span>
+          <div key={activeRole} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {currentFlow.steps.map((step, idx) => (
+              <div
+                key={step.num}
+                style={{ animationDelay: `${idx * 70}ms` }}
+                className="nash-card-swap group rounded-xl border border-border bg-surface p-5 space-y-2.5 transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md"
+              >
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary-soft text-xs font-mono font-bold text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+                  {step.num}
+                </span>
+                <h3 className="text-sm font-bold text-foreground">{step.title}</h3>
+                <p className="text-xs text-text-secondary leading-relaxed">{step.desc}</p>
               </div>
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Kiểm tra kiến thức xây dựng API, xử lý dữ liệu và bảo mật đăng nhập cho ứng dụng.
-              </p>
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
-                <span>Thời gian: 45 phút</span>
-                <span className="font-medium text-foreground">Điểm đạt: 80/100</span>
-              </div>
-            </div>
+            ))}
+          </div>
 
-            <div className="rounded-lg border border-border bg-surface p-4 hover:border-brand-300 transition-colors">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-foreground">Lập trình React & TypeScript</span>
-                <span className="text-2xs font-mono px-2 py-0.5 rounded bg-surface-subtle text-text-muted border border-border">Frontend</span>
-              </div>
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Đánh giá kỹ năng dựng giao diện web mượt mà, kết nối dữ liệu và tối ưu tốc độ tải trang.
-              </p>
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
-                <span>Thời gian: 30 phút</span>
-                <span className="font-medium text-foreground">Điểm đạt: 70/100</span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border bg-surface p-4 hover:border-brand-300 transition-colors">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-foreground">Cơ sở dữ liệu PostgreSQL</span>
-                <span className="text-2xs font-mono px-2 py-0.5 rounded bg-surface-subtle text-text-muted border border-border">Backend & Data</span>
-              </div>
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Kiểm tra khả năng viết câu lệnh truy vấn nhanh, thiết kế bảng dữ liệu và chống nghẽn hệ thống.
-              </p>
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
-                <span>Thời gian: 40 phút</span>
-                <span className="font-medium text-foreground">Điểm đạt: 75/100</span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border bg-surface p-4 hover:border-brand-300 transition-colors">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-foreground">Next.js Web Hiện Đại</span>
-                <span className="text-2xs font-mono px-2 py-0.5 rounded bg-surface-subtle text-text-muted border border-border">Fullstack Web</span>
-              </div>
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Thao tác rendering server-side, chuẩn SEO Google và xây dựng giao diện tương tác cao.
-              </p>
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
-                <span>Thời gian: 35 phút</span>
-                <span className="font-medium text-foreground">Điểm đạt: 75/100</span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border bg-surface p-4 hover:border-brand-300 transition-colors">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-foreground">Thiết kế API chuẩn quốc tế</span>
-                <span className="text-2xs font-mono px-2 py-0.5 rounded bg-surface-subtle text-text-muted border border-border">Kiến trúc</span>
-              </div>
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Cách phân quyền tài khoản, xử lý lỗi chuẩn và bảo vệ ứng dụng khi có hàng triệu người dùng.
-              </p>
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
-                <span>Thời gian: 30 phút</span>
-                <span className="font-medium text-foreground">Điểm đạt: 80/100</span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border bg-surface p-4 hover:border-brand-300 transition-colors">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-foreground">Tổ chức mã nguồn Clean Architecture</span>
-                <span className="text-2xs font-mono px-2 py-0.5 rounded bg-surface-subtle text-text-muted border border-border">Chất lượng Code</span>
-              </div>
-              <p className="mt-1.5 text-xs text-text-secondary">
-                Cách viết code gọn gàng, dễ bảo trì, dễ mở rộng tính năng và dễ bàn giao cho đội ngũ sau này.
-              </p>
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
-                <span>Thời gian: 45 phút</span>
-                <span className="font-medium text-foreground">Điểm đạt: 80/100</span>
-              </div>
-            </div>
-
+          <div className="flex items-center justify-between pt-1">
+            <Link
+              href={activeRole === 'client' ? '/freelancers' : '/projects'}
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-primary transition-colors"
+            >
+              <span>{activeRole === 'client' ? 'Xem danh sách chuyên gia' : 'Khám phá dự án đang tuyển'}</span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+            </Link>
+            <Link
+              href={
+                user
+                  ? activeRole === 'client'
+                    ? '/dashboard/client/projects'
+                    : '/dashboard/skills'
+                  : currentFlow.ctaHref
+              }
+              className="group inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
+            >
+              <span>{currentFlow.ctaLabel}</span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Featured Verified Specialists Showcase */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 border-b border-border bg-surface">
+      {/* Section 3: Compact Final CTA */}
+      <section className="px-4 py-12 sm:px-6 sm:py-16 lg:px-8 bg-surface">
         <div className="mx-auto max-w-6xl">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                Gợi ý chuyên gia
-              </span>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-foreground">
-                Những người giỏi đã vượt qua bài kiểm tra
+          <div className="relative overflow-hidden rounded-2xl bg-navy-900 px-6 py-10 sm:px-10 sm:py-12 text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div
+              aria-hidden="true"
+              className="nash-float pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-primary/25 blur-3xl"
+            />
+            <div className="relative space-y-2 max-w-xl">
+              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                Sẵn sàng trải nghiệm cách làm việc minh bạch hơn?
               </h2>
-              <p className="mt-1.5 text-sm text-text-secondary max-w-xl">
-                Mỗi kỹ năng hiển thị dưới đây đều có điểm số thật qua bài thi. Bạn có thể gửi lời mời và trao đổi hợp đồng ngay hôm nay.
+              <p className="text-xs sm:text-sm text-white/75">
+                Tạo tài khoản miễn phí để đăng dự án hoặc xác thực kỹ năng và nhận lời mời ngay hôm nay.
               </p>
             </div>
-            <Link 
-              href="/register?role=client" 
-              className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0"
-            >
-              Xem thêm các chuyên gia khác
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            
-            {/* Freelancer 1 */}
-            <div className="rounded-xl border border-border bg-surface p-6 shadow-2xs hover:border-brand-300 transition-colors flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-11 w-11 rounded-lg bg-navy-900 text-white font-bold flex items-center justify-center text-sm shadow-xs">
-                      TB
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-foreground">Trần Quốc Bảo</h3>
-                      <p className="text-xs text-text-muted">Kiến trúc sư hệ thống • 6 năm kinh nghiệm</p>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="mt-4 text-xs text-text-secondary leading-relaxed line-clamp-2">
-                  Chuyên thiết kế hệ thống phần mềm lớn, tối ưu cơ sở dữ liệu và bảo đảm ứng dụng chạy mượt mà không bị lỗi.
-                </p>
-
-                {/* Verified Skills */}
-                <div className="mt-4 pt-3 border-t border-border">
-                  <span className="text-2xs font-semibold uppercase tracking-wider text-text-muted block mb-2">
-                    Kỹ năng đã kiểm tra
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      C# .NET (94đ)
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      Clean Architecture (90đ)
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      PostgreSQL (88đ)
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-border flex items-center justify-between">
-                <div>
-                  <span className="text-2xs text-text-muted block">Mức giá tham khảo</span>
-                  <span className="text-sm font-bold text-foreground font-mono">650.000đ / giờ</span>
-                </div>
-                <Link
-                  href="/register?role=client"
-                  className="rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 py-2 transition-colors"
-                >
-                  Mời hợp tác
-                </Link>
-              </div>
+            <div className="relative flex flex-wrap items-center gap-3 shrink-0">
+              <Link
+                href={user ? '/dashboard' : '/register'}
+                className="group inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary-hover px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-all duration-200 active:scale-[0.98]"
+              >
+                <span>{user ? 'Vào Bảng điều khiển' : 'Bắt đầu miễn phí'}</span>
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+              </Link>
+              <Link
+                href="/projects"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-all duration-200 active:scale-[0.98]"
+              >
+                Xem dự án
+              </Link>
             </div>
-
-            {/* Freelancer 2 */}
-            <div className="rounded-xl border border-border bg-surface p-6 shadow-2xs hover:border-brand-300 transition-colors flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-11 w-11 rounded-lg bg-navy-800 text-white font-bold flex items-center justify-center text-sm shadow-xs">
-                      MT
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-foreground">Nguyễn Minh Thư</h3>
-                      <p className="text-xs text-text-muted">Chuyên gia Frontend • 5 năm kinh nghiệm</p>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="mt-4 text-xs text-text-secondary leading-relaxed line-clamp-2">
-                  Làm giao diện web đẹp, dễ dùng trên cả điện thoại và máy tính, dùng React và Next.js mới nhất.
-                </p>
-
-                {/* Verified Skills */}
-                <div className="mt-4 pt-3 border-t border-border">
-                  <span className="text-2xs font-semibold uppercase tracking-wider text-text-muted block mb-2">
-                    Kỹ năng đã kiểm tra
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      ReactJS (96đ)
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      Next.js & TS (92đ)
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      REST API (86đ)
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-border flex items-center justify-between">
-                <div>
-                  <span className="text-2xs text-text-muted block">Mức giá tham khảo</span>
-                  <span className="text-sm font-bold text-foreground font-mono">550.000đ / giờ</span>
-                </div>
-                <Link
-                  href="/register?role=client"
-                  className="rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 py-2 transition-colors"
-                >
-                  Mời hợp tác
-                </Link>
-              </div>
-            </div>
-
-            {/* Freelancer 3 */}
-            <div className="rounded-xl border border-border bg-surface p-6 shadow-2xs hover:border-brand-300 transition-colors flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-11 w-11 rounded-lg bg-brand-900 text-white font-bold flex items-center justify-center text-sm shadow-xs">
-                      ĐK
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-foreground">Phạm Đăng Khoa</h3>
-                      <p className="text-xs text-text-muted">Chuyên viên Dữ liệu & Backend • 4 năm kinh nghiệm</p>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="mt-4 text-xs text-text-secondary leading-relaxed line-clamp-2">
-                  Tăng tốc độ cơ sở dữ liệu, viết API chuẩn, giúp hệ thống chịu tải tốt và lưu trữ an toàn.
-                </p>
-
-                {/* Verified Skills */}
-                <div className="mt-4 pt-3 border-t border-border">
-                  <span className="text-2xs font-semibold uppercase tracking-wider text-text-muted block mb-2">
-                    Kỹ năng đã kiểm tra
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      PostgreSQL (95đ)
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      C# .NET (91đ)
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-subtle border border-border text-foreground font-medium">
-                      <Check className="h-3 w-3 text-success" />
-                      REST API (89đ)
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-border flex items-center justify-between">
-                <div>
-                  <span className="text-2xs text-text-muted block">Mức giá tham khảo</span>
-                  <span className="text-sm font-bold text-foreground font-mono">500.000đ / giờ</span>
-                </div>
-                <Link
-                  href="/register?role=client"
-                  className="rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 py-2 transition-colors"
-                >
-                  Mời hợp tác
-                </Link>
-              </div>
-            </div>
-
           </div>
         </div>
       </section>
 
-      {/* 4 Steps Section */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-background border-b border-border">
-        <div className="mx-auto max-w-6xl">
-          <div className="text-center max-w-xl mx-auto mb-10">
-            <h2 className="text-2xl font-bold text-foreground">Cách thức hoạt động tại NASH</h2>
-            <p className="mt-1 text-sm text-text-secondary">4 bước đơn giản, rõ ràng và an toàn cho cả hai bên</p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            <div className="p-5 rounded-lg border border-border bg-surface">
-              <div className="text-xs font-mono font-bold text-primary">BƯỚC 1</div>
-              <h3 className="text-sm font-bold text-foreground mt-2">Kiểm tra tay nghề</h3>
-              <p className="text-xs text-text-secondary mt-1 leading-relaxed">
-                Người làm bài làm bài test trực tiếp. Đạt điểm chuẩn sẽ nhận ngay huy hiệu xác thực.
-              </p>
-            </div>
-
-            <div className="p-5 rounded-lg border border-border bg-surface">
-              <div className="text-xs font-mono font-bold text-primary">BƯỚC 2</div>
-              <h3 className="text-sm font-bold text-foreground mt-2">Gợi ý 3 người giỏi nhất</h3>
-              <p className="text-xs text-text-secondary mt-1 leading-relaxed">
-                Khi có dự án mới, hệ thống tự động tìm và gợi ý 3 ứng viên hợp nhất kèm lý do rõ ràng.
-              </p>
-            </div>
-
-            <div className="p-5 rounded-lg border border-border bg-surface">
-              <div className="text-xs font-mono font-bold text-primary">BƯỚC 3</div>
-              <h3 className="text-sm font-bold text-foreground mt-2">Trao đổi & Thống nhất</h3>
-              <p className="text-xs text-text-secondary mt-1 leading-relaxed">
-                Hai bên nhắn tin thương lượng giá, hạn chót và chốt hợp đồng ngay trên hệ thống.
-              </p>
-            </div>
-
-            <div className="p-5 rounded-lg border border-border bg-surface">
-              <div className="text-xs font-mono font-bold text-primary">BƯỚC 4</div>
-              <h3 className="text-sm font-bold text-foreground mt-2">Nghiệm thu từng phần</h3>
-              <p className="text-xs text-text-secondary mt-1 leading-relaxed">
-                Làm đến đâu nghiệm thu và thanh toán đến đó. Xong dự án cả hai bên đánh giá cho nhau.
-              </p>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* Grounded Final CTA */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-surface">
-        <div className="mx-auto max-w-4xl text-center">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground">
-            Sẵn sàng bắt đầu công việc hôm nay?
-          </h2>
-          <p className="mt-3 text-sm text-text-secondary max-w-lg mx-auto">
-            Dù bạn đang cần người làm dự án gấp hay muốn nhận việc xứng đáng với tay nghề, NASH luôn sẵn sàng đồng hành.
-          </p>
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Link 
-              href="/register?role=client" 
-              className="inline-flex items-center justify-center rounded-lg bg-primary hover:bg-primary-hover px-6 py-2.5 text-sm font-semibold text-white transition-colors"
-            >
-              Đăng dự án mới
-            </Link>
-            <Link 
-              href="/register?role=freelancer" 
-              className="inline-flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-subtle px-6 py-2.5 text-sm font-medium text-foreground transition-colors"
-            >
-              Tạo hồ sơ nhận việc
-            </Link>
-          </div>
-        </div>
-      </section>
-
+      <style jsx>{`
+        @keyframes nashReveal {
+          from {
+            opacity: 0;
+            transform: translateY(14px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        @keyframes nashCardSwap {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        @keyframes nashBarFill {
+          from {
+            transform: scaleX(0);
+          }
+          to {
+            transform: scaleX(1);
+          }
+        }
+        @keyframes nashFloat {
+          0%, 100% {
+            transform: translateY(0px) scale(1);
+          }
+          50% {
+            transform: translateY(-12px) scale(1.04);
+          }
+        }
+        .nash-reveal {
+          animation: nashReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .nash-delay-1 {
+          animation-delay: 80ms;
+        }
+        .nash-delay-2 {
+          animation-delay: 160ms;
+        }
+        .nash-delay-3 {
+          animation-delay: 240ms;
+        }
+        .nash-delay-4 {
+          animation-delay: 320ms;
+        }
+        .nash-card-swap {
+          animation: nashCardSwap 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .nash-bar-fill {
+          transform-origin: left center;
+          animation: nashBarFill 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .nash-float {
+          animation: nashFloat 8s ease-in-out infinite;
+        }
+        .nash-float-slow {
+          animation: nashFloat 11s ease-in-out infinite reverse;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .nash-reveal,
+          .nash-card-swap,
+          .nash-bar-fill,
+          .nash-float,
+          .nash-float-slow {
+            animation: none !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { apiClient, ApiException } from '@/lib/api/client';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { sanitizeHtml, escapeHtml } from '@/lib/sanitize';
 import { X, Send, FileText } from 'lucide-react';
@@ -291,22 +292,19 @@ export function OfferComposerModal({
                   </Link>
                 </div>
               ) : (
-                <select
+                <CustomSelect
                   value={selectedProjectId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
+                  onChange={(nextId) => {
                     setSelectedProjectId(nextId);
                     const nextProj = projects.find((p) => p.id === nextId) || null;
                     applyProjectDefaults(nextProj);
                   }}
-                  className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
-                  ))}
-                </select>
+                  options={projects.map((p) => ({ value: p.id, label: p.title }))}
+                  placeholder="Chọn dự án..."
+                  searchable={projects.length > 5}
+                  searchPlaceholder="Tìm dự án..."
+                  ariaLabel="Chọn dự án"
+                />
               )}
             </div>
           )}
@@ -316,18 +314,16 @@ export function OfferComposerModal({
             <label className="flex items-center gap-1.5 font-semibold text-foreground mb-1">
               <FileText className="h-3.5 w-3.5 text-primary" /> Mẫu hợp đồng chuẩn hóa
             </label>
-            <select
+            <CustomSelect
               value={selectedTemplateId}
-              onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-            >
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-              <option value="custom">Tự nhập điều khoản mở đầu (Không dùng mẫu)</option>
-            </select>
+              onChange={(val) => setSelectedTemplateId(val)}
+              options={[
+                ...templates.map((t) => ({ value: t.id, label: t.name })),
+                { value: 'custom', label: 'Tự nhập điều khoản mở đầu (Không dùng mẫu)' },
+              ]}
+              placeholder="Chọn mẫu hợp đồng..."
+              ariaLabel="Mẫu hợp đồng chuẩn hóa"
+            />
           </div>
 
           <div className="space-y-1">

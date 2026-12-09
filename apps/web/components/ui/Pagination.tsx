@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface PaginationProps {
   page?: number;
@@ -86,27 +87,27 @@ export function Pagination({
         </span>
 
         {showSizeSelector && (
-          <label className="inline-flex items-center gap-1.5 text-2xs text-text-muted">
+          <div className="inline-flex items-center gap-1.5 text-2xs text-text-muted">
             <span>Hiển thị:</span>
-            <select
-              value={safeSize}
-              onChange={(e) => {
-                const nextSize = Number(e.target.value);
+            <CustomSelect
+              size="sm"
+              dropUp
+              value={String(safeSize)}
+              onChange={(val) => {
+                const nextSize = Number(val);
                 if (Number.isFinite(nextSize) && nextSize > 0) {
                   onPageSizeChange?.(nextSize);
                   onPageChange(1);
                 }
               }}
-              aria-label="Số mục mỗi trang"
-              className="rounded-lg border border-border bg-surface px-2 py-1 text-xs font-semibold text-foreground focus:border-primary focus:outline-none cursor-pointer"
-            >
-              {pageSizeOptions!.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt} / trang
-                </option>
-              ))}
-            </select>
-          </label>
+              options={pageSizeOptions!.map((opt) => ({
+                value: String(opt),
+                label: `${opt} / trang`,
+              }))}
+              ariaLabel="Số mục mỗi trang"
+              className="w-28"
+            />
+          </div>
         )}
       </div>
 

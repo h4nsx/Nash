@@ -6,6 +6,7 @@ import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { apiClient, apiUploadFile, ApiException } from '@/lib/api/client';
 import { Pagination, paginateItems } from '@/components/ui/Pagination';
 import { CurrencyInput } from '@/components/ui/CurrencyInput';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { FreelancerProfileModal } from '@/components/modals/FreelancerProfileModal';
 import { OfferComposerModal } from '@/components/modals/OfferComposerModal';
 import {
@@ -1650,24 +1651,24 @@ export default function ClientProjectsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-foreground">Lĩnh vực chính</label>
-                      <select
+                      <CustomSelect
                         value={category}
-                        onChange={(e) => {
-                          const nextCat = e.target.value;
+                        onChange={(nextCat) => {
                           setCategory(nextCat);
                           const subs = CATEGORY_SUBCATEGORIES[nextCat];
                           if (subs && subs.length > 0 && !subs.includes(subCategory)) {
                             setSubCategory(subs[0]);
                           }
                         }}
-                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
-                      >
-                        <option value="Web & Software Development">Phát triển Phần mềm & Web</option>
-                        <option value="Mobile App Development">Lập trình Di động (iOS / Android)</option>
-                        <option value="AI, Machine Learning & Data">Trí tuệ nhân tạo & Dữ liệu</option>
-                        <option value="UI/UX & Product Design">Thiết kế Giao diện & Trải nghiệm (UI/UX)</option>
-                        <option value="DevOps & Cloud Solutions">Hạ tầng Cloud & DevOps</option>
-                      </select>
+                        options={[
+                          { value: 'Web & Software Development', label: 'Phát triển Phần mềm & Web' },
+                          { value: 'Mobile App Development', label: 'Lập trình Di động (iOS / Android)' },
+                          { value: 'AI, Machine Learning & Data', label: 'Trí tuệ nhân tạo & Dữ liệu' },
+                          { value: 'UI/UX & Product Design', label: 'Thiết kế Giao diện & Trải nghiệm (UI/UX)' },
+                          { value: 'DevOps & Cloud Solutions', label: 'Hạ tầng Cloud & DevOps' },
+                        ]}
+                        ariaLabel="Lĩnh vực chính"
+                      />
                     </div>
 
                     <div className="space-y-1.5">
@@ -1846,19 +1847,22 @@ export default function ClientProjectsPage() {
                           >
                             <span className="font-bold text-foreground">{req.skillName}</span>
                             <div className="flex items-center gap-3">
-                              <select
-                                value={req.minimumExperienceYears ?? 0}
-                                onChange={(e) =>
-                                  handleUpdateSkillYears(req.skillId, Number(e.target.value))
+                              <CustomSelect
+                                size="sm"
+                                value={String(req.minimumExperienceYears ?? 0)}
+                                onChange={(val) =>
+                                  handleUpdateSkillYears(req.skillId, Number(val))
                                 }
-                                className="rounded-md border border-border bg-surface-subtle px-2 py-1 text-2xs font-medium text-foreground focus:border-primary focus:outline-hidden"
-                              >
-                                <option value={0}>Mọi cấp độ KN</option>
-                                <option value={1}>1+ năm KN</option>
-                                <option value={2}>2+ năm KN</option>
-                                <option value={3}>3+ năm KN</option>
-                                <option value={5}>5+ năm KN</option>
-                              </select>
+                                options={[
+                                  { value: '0', label: 'Mọi cấp độ KN' },
+                                  { value: '1', label: '1+ năm KN' },
+                                  { value: '2', label: '2+ năm KN' },
+                                  { value: '3', label: '3+ năm KN' },
+                                  { value: '5', label: '5+ năm KN' },
+                                ]}
+                                ariaLabel={`Kinh nghiệm tối thiểu cho ${req.skillName}`}
+                                className="w-36"
+                              />
                               <label className="flex items-center gap-1.5 text-2xs cursor-pointer">
                                 <input
                                   type="checkbox"

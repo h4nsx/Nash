@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { apiClient, ApiException } from '@/lib/api/client';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Send, CheckCircle2, Loader2 } from 'lucide-react';
 
 interface Topic {
@@ -62,9 +63,13 @@ export default function ContactPage() {
           {topics.length > 0 && (
             <div>
               <label className="block text-xs font-semibold mb-1">Chủ đề liên hệ</label>
-              <select value={form.topicId} onChange={(e) => setForm({ ...form, topicId: e.target.value })} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs">
-                {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
+              <CustomSelect
+                value={form.topicId}
+                onChange={(val) => setForm({ ...form, topicId: val })}
+                options={topics.map((t) => ({ value: t.id, label: t.name }))}
+                placeholder="Chọn chủ đề liên hệ..."
+                ariaLabel="Chủ đề liên hệ"
+              />
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
