@@ -9,17 +9,17 @@ import { Footer } from '@/components/Footer';
 import { AuthProvider } from '@/lib/auth/AuthContext';
 import { PublicSettingsProvider, usePublicSettings } from '@/lib/PublicSettingsContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
+import { PageTransitionLoader } from '@/components/ui/PageTransitionLoader';
 import { apiClient } from '@/lib/api/client';
 
 function AppShell({ Component, pageProps }: AppProps) {
   const router = useRouter();
   const publicSettings = usePublicSettings();
 
-  // Do not show Navbar/Footer on Auth, Admin, or Dashboard pages
-  const isAuthPage = router.pathname.startsWith('/login') || router.pathname.startsWith('/register');
+  // Do not show Navbar/Footer on Admin or Dashboard pages
   const isAdminPage = router.pathname.startsWith('/admin');
   const isDashboardPage = router.pathname.startsWith('/dashboard');
-  const hideLayout = isAuthPage || isAdminPage || isDashboardPage;
+  const hideLayout = isAdminPage || isDashboardPage;
 
   useEffect(() => {
     if (isAdminPage) return;
@@ -127,7 +127,8 @@ function AppShell({ Component, pageProps }: AppProps) {
       )}
       <div className="font-sans min-h-screen flex flex-col bg-background text-foreground antialiased">
         {!hideLayout && <Navbar />}
-        <main className="flex-1 w-full">
+        <main className="relative flex-1 w-full">
+          <PageTransitionLoader />
           <Component {...pageProps} />
         </main>
         {!hideLayout && <Footer />}

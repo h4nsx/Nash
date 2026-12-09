@@ -16,7 +16,40 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 
+// Auto-load local .env (without overriding existing process environment variables)
+LoadDotEnvIfPresent();
+
 var builder = WebApplication.CreateBuilder(args);
+
+static void LoadDotEnvIfPresent()
+{
+    var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+    for (var i = 0; i < 4 && dir != null; i++, dir = dir.Parent)
+    {
+        var envPath = Path.Combine(dir.FullName, ".env");
+        if (!File.Exists(envPath)) continue;
+
+        foreach (var rawLine in File.ReadAllLines(envPath))
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
+            var eqIdx = line.IndexOf('=');
+            if (eqIdx <= 0) continue;
+
+            var key = line[..eqIdx].Trim();
+            var value = line[(eqIdx + 1)..].Trim();
+            if ((value.StartsWith('"') && value.EndsWith('"')) || (value.StartsWith('\'') && value.EndsWith('\'')))
+            {
+                value = value[1..^1];
+            }
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+            {
+                Environment.SetEnvironmentVariable(key, value);
+            }
+        }
+        break;
+    }
+}
 
 // Controllers
 builder.Services.AddControllers();

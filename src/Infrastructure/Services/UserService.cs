@@ -745,10 +745,10 @@ public class UserService : IUserService
                 VerifiedSkills = u.VerifiedSkills
                     .Where(vs => vs.Status == VerifiedSkillStatus.Verified && (vs.ExpiredAt == null || vs.ExpiredAt > utcNow))
                     .Select(vs => vs.Skill.Name)
-                    .Distinct()
                     .ToList(),
                 CompletedProjectsCount = u.ContractsAsFreelancer.Count(c => c.Status == ContractStatus.Completed)
             })
+            .AsSplitQuery()
             .ToListAsync();
 
         var items = projected.Select(u => new PublicFreelancerDto
@@ -771,7 +771,7 @@ public class UserService : IUserService
             JobSuccessScore = u.JobSuccessScore,
             AverageRating = u.RawAverageRating.HasValue ? Math.Round((decimal)u.RawAverageRating.Value, 1) : 0m,
             ReviewsCount = u.ReviewsCount,
-            VerifiedSkills = u.VerifiedSkills,
+            VerifiedSkills = u.VerifiedSkills.Distinct().ToList(),
             CompletedProjectsCount = u.CompletedProjectsCount
         }).ToList();
 
